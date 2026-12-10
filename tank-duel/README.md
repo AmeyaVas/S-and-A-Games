@@ -1,8 +1,8 @@
 # Tank Duel
 
-A two-player artillery duel for one keyboard, built with plain HTML5 Canvas and vanilla JavaScript — no frameworks, no build step, no dependencies. Two tanks sit either side of a hill, take turns setting an angle and a power, and fire. The ground is a heightmap that craters where shells land, so the field slowly digs itself out from under both players.
+An artillery duel for two players on one keyboard, or one player against the computer, built with plain HTML5 Canvas and vanilla JavaScript — no frameworks, no build step, no dependencies. Two tanks sit either side of a hill, take turns setting an angle and a power, and fire. The ground is a heightmap that craters where shells land, so the field slowly digs itself out from under both players.
 
-This is the only game here you cannot play alone — it needs a second person in the room.
+With nobody else in the room, pick a computer opponent under **Settings** and it takes the right-hand tank.
 
 ## Setup
 
@@ -50,10 +50,31 @@ fixed direction of rotation, or it would be inverted for player 2.
 
 Shells that fly off the left or right edge are simply gone, and the turn passes. Going off the **top** is fine — lobbing a shell high over the ridge is a legitimate way to reach someone dug in on the far side.
 
+## Playing the computer
+
+Under **Settings → Opponent**, set **Player 2** to *Computer · easy*, *normal*
+or *hard*. It plays the right-hand tank, so you always go first. On its turn
+the dash reads "Computer is aiming", your keys and buttons do nothing, and you
+watch its barrel and power sweep into place before it fires. Switching takes
+effect at once, mid-match included, and lasts until you reload the page.
+
+The computer can work out a perfect shot, so its skill is in how far off it
+deliberately aims. Each turn it picks a spot near your tank, scattered by a
+spread, and fires at that. The spread tightens after every shot it takes, the
+way a person closes in from their last miss, down to a floor set by the level:
+
+| Level | First shot spread | Tightest | Feels like |
+|---|---|---|---|
+| Easy | 150 px | 55 px | Mostly near misses; it rarely finishes you quickly |
+| Normal | 120 px | 26 px | Finds the range in three or four shots |
+| Hard | 90 px | 10 px | Brackets you in two, then hits almost every turn |
+
+The numbers are `CPU_LEVELS` near the middle of `game.js`.
+
 ## Settings
 
-**Settings**, beside the wind reading at the top, opens a panel with three
-controls. Changes take effect straight away and survive <kbd>R</kbd>, so you set
+**Settings**, beside the wind reading at the top, opens a panel with the
+opponent picker above and three wind controls below. Changes take effect straight away and survive <kbd>R</kbd>, so you set
 them once for the group rather than once per round. They are not saved between
 visits — reloading the page returns to the defaults below.
 
