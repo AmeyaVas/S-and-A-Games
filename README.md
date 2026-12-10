@@ -6,7 +6,7 @@ opening a file.
 
 | Game | What it is |
 |---|---|
-| [**Gravity Golf**](gravity-golf/) | Slingshot mini-golf played through real gravity. Planets pull, suns burn, repulsors push. 9 hand-made holes in three sections. |
+| [**Gravity Golf**](gravity-golf/) | Slingshot mini-golf played through real gravity. Planets pull, suns burn, repulsors push. 15 hand-made holes in three sections. |
 | [**Castle Defense**](tower-defense/) | Pixel-art tower defense. Four upgradable turret types, a boss every tenth wave, 100 waves to survive. |
 | [**Pentakeover**](pentakeover/) | Turn-based territory conquest. Five unit types, five factions, five citadels on a procedural map. Computer opponents or hotseat. |
 | [**Tank Duel**](tank-duel/) | Two-player artillery for one keyboard. Set an angle and a power, fire over the hill, and crater the ground you are both standing on. |
