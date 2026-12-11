@@ -58,16 +58,19 @@ the dash reads "Computer is aiming", your keys and buttons do nothing, and you
 watch its barrel and power sweep into place before it fires. Switching takes
 effect at once, mid-match included, and lasts until you reload the page.
 
-The computer can work out a perfect shot, so its skill is in how far off it
-deliberately aims. Each turn it picks a spot near your tank, scattered by a
-spread, and fires at that. The spread tightens after every shot it takes, the
-way a person closes in from their last miss, down to a floor set by the level:
+The computer can work out a perfect shot, so its skill is in the mistakes it
+makes on purpose, and those are modelled on a person's. Its first shot is a
+rough guess. After that it corrects from where its last shot landed, but not
+exactly: sometimes it fixes only part of the miss, sometimes it overshoots the
+other way, so it brackets in on you rather than walking straight onto you. Every
+shot also gets a slip of the hand, plus a little more for every point the wind
+moved since its last turn, and now and then it simply fumbles one wide.
 
-| Level | First shot spread | Tightest | Feels like |
-|---|---|---|---|
-| Easy | 150 px | 55 px | Mostly near misses; it rarely finishes you quickly |
-| Normal | 120 px | 26 px | Finds the range in three or four shots |
-| Hard | 90 px | 10 px | Brackets you in two, then hits almost every turn |
+| Level | In simulated play | Typical match |
+|---|---|---|
+| Easy | Hurts you on about a quarter of its shots | You have plenty of time |
+| Normal | Hurts you on about half once it has found the range | Around eight of its shots to finish you |
+| Hard | Hurts you on two shots in three, still misses some | Around six |
 
 The numbers are `CPU_LEVELS` near the middle of `game.js`.
 

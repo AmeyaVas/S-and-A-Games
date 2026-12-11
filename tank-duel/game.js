@@ -392,25 +392,32 @@
   // ---- computer opponent ----------------------------------------------
 
   /* The computer always plays the right-hand tank. It can work out a perfect
-     shot — simulate() is the real flight — so the skill lies entirely in how
-     far off it deliberately aims. Each turn it picks a spot near your tank,
-     scattered by a spread, and searches for the shot that lands there. The
-     spread shrinks after every shot it takes, the way a person closes in by
-     correcting from the last miss, down to a floor that sets how deadly it
-     gets. Spreads are in pixels along the ground; the blast hurts within 48.
+     shot — simulate() is the real flight — so its skill lies entirely in the
+     mistakes it makes on purpose, and those are modelled on a person's:
 
-     GUESS: these numbers are a first tuning from simulated matches, not from
-     play. Easy should rarely land a direct hit, hard should bracket you within
-     three or four shots. */
+     - It carries an error: how far from your tank it is really aiming, in
+       pixels along the ground. The first shot is a rough guess.
+     - After each shot it sees where that one landed and corrects, but not
+       exactly: it may fix only part of the miss, or overshoot the other way,
+       so it brackets in rather than walking straight onto you.
+     - Every shot also gets a fresh wobble, a slip of the hand, and a further
+       wobble for every point the wind moved since its last shot, because a
+       new wind reading spoils the correction it had worked out.
+     - Now and then it simply fumbles one and the shot goes well wide.
+     - Its pause before moving varies, so it does not tick like a metronome.
+
+     Distances are pixels; the blast hurts within 48 and only inside 15 is a
+     direct hit. GUESS: tuned from simulated matches, not from play. */
   const CPU_LEVELS = {
-    easy:   { spread: 150, learn: 0.8,  floor: 55 },
-    normal: { spread: 120, learn: 0.65, floor: 26 },
-    hard:   { spread: 90,  learn: 0.5,  floor: 10 },
+    //        first guess  correct this share of a miss  wobble  per wind pt  fumble
+    easy:   { first: 220, fix: [0.1, 0.9],  wobble: 75, wind: 8, fumble: 0.18 },
+    normal: { first: 170, fix: [0.3, 1.3],  wobble: 55, wind: 6, fumble: 0.1 },
+    hard:   { first: 130, fix: [0.45, 1.3], wobble: 40, wind: 4, fumble: 0.06 },
   };
-  const CPU_THINK = 40;   // frames of pause before the barrel starts to move
-  const CPU_SETTLE = 18;  // and after it arrives, before it fires
+  const CPU_THINK = [25, 75];  // frames of pause before the barrel moves
+  const CPU_SETTLE = 18;       // and after it arrives, before it fires
 
-  const cpu = { plan: null, shots: 0 };
+  const cpu = { plan: null, shots: 0, err: 0, lastMiss: 0, lastWind: 0 };
 
   const cpuTurn = () => cfg.foe !== 'human' && turn === 1 && phase !== 'over';
   function foeName() { return cfg.foe === 'human' ? 'Player 2' : 'Computer'; }
@@ -428,9 +435,22 @@
   function planCpuShot() {
     const t = tanks[1], foe = tanks[0];
     const lv = CPU_LEVELS[cfg.foe] || CPU_LEVELS.normal;
-    const spread = Math.max(lv.floor, lv.spread * Math.pow(lv.learn, cpu.shots));
-    const tx = Math.max(0, Math.min(W - 1, foe.x + gauss() * spread));
-    const ty = tx === foe.x ? foe.y - 10 : groundAt(tx);
+    const rand = (a, b) => a + Math.random() * (b - a);
+
+    let err;
+    if (cpu.shots === 0) {
+      err = gauss() * lv.first;
+    } else {
+      // Fix part of the last miss (or too much of it), then wobble.
+      err = cpu.lastMiss * (1 - rand(lv.fix[0], lv.fix[1]))
+          + gauss() * lv.wobble
+          + gauss() * lv.wind * Math.abs(wind - cpu.lastWind);
+    }
+    if (Math.random() < lv.fumble) err += (Math.random() < 0.5 ? -1 : 1) * rand(110, 220);
+    cpu.err = err;
+
+    const tx = Math.max(0, Math.min(W - 1, foe.x + err));
+    const ty = Math.abs(tx - foe.x) < DIRECT_R ? foe.y - 10 : groundAt(tx);
 
     let best = null;
     for (let ang = 95; ang <= 172; ang += 1) {
@@ -443,7 +463,15 @@
     }
     // Walled in with nothing that lands: lob it hard and high.
     if (!best) best = { ang: 120, pw: POWER_MAX };
-    cpu.plan = { angle: best.ang, power: best.pw, wait: CPU_THINK, settle: CPU_SETTLE };
+
+    /* What it will see land: the miss it corrects from next turn. A shot that
+       leaves the field reads as a big miss in that direction. */
+    const r = simulate(t, best.ang, best.pw);
+    cpu.lastMiss = r.out ? Math.sign(r.x - foe.x) * 300 : r.x - foe.x;
+    cpu.lastWind = wind;
+
+    const wait = Math.round(rand(CPU_THINK[0], CPU_THINK[1]));
+    cpu.plan = { angle: best.ang, power: best.pw, wait, settle: CPU_SETTLE };
   }
 
   /* Swing the barrel and sweep the power at the same pace a held key does, so
