@@ -116,7 +116,16 @@
   const KEYMAP = { KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
     KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyS: 'down', ArrowDown: 'down',
     ShiftLeft: 'dash', ShiftRight: 'dash', KeyF: 'fire' };
+  // A menu that opens mid-play focuses its first button, and Space or Enter
+  // would press it. A held jump key auto-repeats, so without this walking into
+  // the doorway with Space down took relic 1 unseen, and dying with it down
+  // skipped the death screen. Repeats, and any press in the first moment a
+  // menu is up, are ignored; a fresh press after that works as usual.
+  let menuAt = 0;
+  const MENU_LOCK = 0.4;
   addEventListener('keydown', e => {
+    if(mode !== 'play' && (e.repeat || performance.now() - menuAt < MENU_LOCK * 1000)
+      && (e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter')){ e.preventDefault(); return; }
     const k = KEYMAP[e.code];
     if(k){ if(!keys.has(k)) pressed.add(k); keys.add(k); if(mode === 'play') e.preventDefault(); }
     if(e.code === 'Escape'){ if(mode === 'play') setMode('pause'); else if(mode === 'pause') setMode('play'); }
@@ -143,6 +152,14 @@
   // planks. The right stick aims and fires while held. Blink and pause are
   // buttons. Everything is fed into the same keys and mouse the desktop uses.
   let touchMode = matchMedia('(pointer: coarse)').matches;
+  // An iPad with a trackpad reports a coarse pointer too. Touch mode drives the
+  // fire button from the right stick every step, which cancelled every click,
+  // so a real mouse moving hands control back to the mouse. A touch on the
+  // canvas switches it back.
+  addEventListener('pointermove', e => {
+    if(e.pointerType !== 'mouse' || !touchMode) return;
+    touchMode = false; sticks.left = sticks.right = null; blinkTouch = null; touchKeys.forEach(k => keys.delete(k)); touchKeys.clear();
+  });
   const STICK_R = 54, BLINK_BTN = { x: VW - 70, y: VH - 250, r: 38 }, PAUSE_BTN = { x: VW - 36, y: 36, r: 24 };
   const stickHome = { left: { x: 130, y: VH - 120 }, right: { x: VW - 150, y: VH - 120 } };
   const sticks = { left: null, right: null }, touchKeys = new Set();
@@ -974,10 +991,14 @@
   function updateParticlesIdle(dt){ if(lvl && mode !== 'pause'){ for(const m of motes){ m.x = (m.x + m.vx * dt + VW) % VW; m.y = (m.y + m.vy * dt + VH) % VH; } } }
 
   // ---------------------------------------------------------------- render
-  // The static cave is drawn once per depth onto a big offscreen canvas.
+  // The static cave is drawn once per depth onto a big offscreen canvas. It is
+  // one canvas reused for every depth: a new one each time leaves several
+  // megapixel canvases waiting on the garbage collector, and iPhone Safari
+  // stops drawing once their total passes its canvas memory cap.
+  const caveCanvas = document.createElement('canvas');
   function prerender(){
     const { W, H, tiles } = lvl, pal = lvl.pal.rock;
-    const c = lvl.canvas || document.createElement('canvas');
+    const c = caveCanvas;
     c.width = W * T; c.height = H * T;
     const g = c.getContext('2d');
     g.clearRect(0, 0, c.width, c.height);
@@ -1386,6 +1407,7 @@
 
   // ---------------------------------------------------------------- overlays
   function setMode(m){
+    if(m !== 'play' && m !== mode) menuAt = performance.now();
     mode = m; mouse.down = false; pressed.clear();
     const best = save.best[save.diff];
     const records = `<p>Deepest <b>${save.deepest || '—'}</b> &nbsp; Best <span class="bestName">${DIFFS[save.diff].name}</span> run <b class="best">${best ? fmtTime(best) : '—'}</b> &nbsp; Total kills <b>${save.kills}</b></p>`;
