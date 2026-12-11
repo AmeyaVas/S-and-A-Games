@@ -323,6 +323,11 @@ kbd {
   #overlay .keys { display: none; }
 }
 
+/* Relic cards are tapped on a touch screen; the 1/2/3 key hints are for keyboards. */
+@media (pointer: coarse) {
+  .card kbd { display: none; }
+}
+
 @media (pointer: coarse) and (orientation: portrait) {
   #rotate {
     display: flex;
