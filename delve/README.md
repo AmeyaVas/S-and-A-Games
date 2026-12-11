@@ -61,6 +61,10 @@ Touch controls appear by themselves on a touch screen. Hold the phone sideways
 | **Blink** button | Blink dash (while you have charges) |
 | Pause button, top corner | Pause |
 
+The game fills the screen and draws the cave larger than on a computer, so it
+shows a little less of the cave above and below you. **All games** moves into
+the title, pause and end-of-run menus.
+
 Each stick appears wherever that thumb lands, so there is no exact spot to hit.
 The tutorial's signs switch to describing these controls too. Active powerups
 sit in the top-left corner of the cave; the relics you hold are listed in the

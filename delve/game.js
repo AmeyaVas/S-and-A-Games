@@ -6,7 +6,7 @@
 'use strict';
 
 (() => {
-  const T = 16, VW = 960, VH = 544, STEP = 1 / 120, DEPTHS = DELVE_LEVELS.length;
+  const T = 16, STEP = 1 / 120, DEPTHS = DELVE_LEVELS.length;
 
   // ---------------------------------------------------------------- tuning
   const GRAV = 1700, MAX_FALL = 820, RUN = 215, ACC_GROUND = 2600, ACC_AIR = 1700;
@@ -14,6 +14,10 @@
   const COYOTE = 0.1, BUFFER = 0.12, DASH_V = 640, DASH_T = 0.16;
   const SHOT_V = 760, SHOT_LIFE = 0.9, SHOT_DMG = 10, FIRE_GAP = 0.17;
   const BASE_HP = 100, LANTERN = 170;
+  // The view in world pixels. A mouse screen always shows 960x544. A phone or
+  // tablet shows the shape of its own screen at about 440 tall instead, so
+  // the cave is drawn larger there; see fitView.
+  let VW = 960, VH = 544;
 
   // Difficulty scales your health, the damage you take (from everything:
   // enemies, acid, spikes, lava) and how much punishment enemies soak up.
@@ -75,6 +79,30 @@
   const dctx = dark.getContext('2d');
   const $ = id => document.getElementById(id);
   const overlay = $('overlay');
+
+  // Phones and tablets (the same test style.css uses) give the stage the whole
+  // screen, so the view takes the stage's shape. It aims to draw each world
+  // pixel at 0.72 screen pixels, within 440 to 640 world pixels of height (640
+  // is the Training Tunnel's, the shortest cave) and 760 to 1100 of width. On
+  // a landscape phone that is about desktop's width at 80% of its height,
+  // drawn about half as large again as the fixed 960x544 managed.
+  const phoneLayout = matchMedia('(pointer: coarse)');
+  function fitView(){
+    let w = 960, h = 544;
+    const r = $('stage').getBoundingClientRect();
+    if(phoneLayout.matches && r.width > 0 && r.height > 0){
+      const aspect = r.width / r.height;
+      h = clamp(r.height / 0.72, 440, 640); w = clamp(h * aspect, 760, 1100);
+      h = Math.min(640, w / aspect); w = Math.round(h * aspect); h = Math.round(h);
+    }
+    if(w === VW && h === VH) return;
+    VW = canvas.width = dark.width = w; VH = canvas.height = dark.height = h;
+    placeTouch();
+    if(lvl){ cam.x = clamp(cam.x, 0, lvl.W * T - VW); cam.y = clamp(cam.y, 0, lvl.H * T - VH); }
+  }
+  if(window.ResizeObserver) new ResizeObserver(() => fitView()).observe($('stage'));
+  else addEventListener('resize', fitView);
+  phoneLayout.addEventListener && phoneLayout.addEventListener('change', fitView);
 
   // ---------------------------------------------------------------- utils
   function mulberry(seed){
@@ -143,8 +171,16 @@
   // planks. The right stick aims and fires while held. Blink and pause are
   // buttons. Everything is fed into the same keys and mouse the desktop uses.
   let touchMode = matchMedia('(pointer: coarse)').matches;
-  const STICK_R = 54, BLINK_BTN = { x: VW - 70, y: VH - 250, r: 38 }, PAUSE_BTN = { x: VW - 36, y: 36, r: 24 };
-  const stickHome = { left: { x: 130, y: VH - 120 }, right: { x: VW - 150, y: VH - 120 } };
+  // Button and stick spots hang off the view's corners; fitView moves them.
+  const STICK_R = 54, BLINK_BTN = { r: 44 }, PAUSE_BTN = { r: 28 };
+  const stickHome = { left: {}, right: {} };
+  function placeTouch(){
+    Object.assign(BLINK_BTN, { x: VW - 74, y: VH - 250 });
+    Object.assign(PAUSE_BTN, { x: VW - 40, y: 40 });
+    Object.assign(stickHome.left, { x: 130, y: VH - 120 });
+    Object.assign(stickHome.right, { x: VW - 150, y: VH - 120 });
+  }
+  placeTouch();
   const sticks = { left: null, right: null }, touchKeys = new Set();
   let blinkTouch = null;
   const touchPoint = t => { const r = canvas.getBoundingClientRect();
@@ -208,16 +244,16 @@
       ring(ox, oy, STICK_R, s ? 0.55 : 0.25);
       ctx.fillStyle = ctx.strokeStyle; ctx.globalAlpha = s ? 0.5 : 0.2;
       ctx.beginPath(); ctx.arc(ox + v.dx, oy + v.dy, 22, 0, 6.283); ctx.fill();
-      ctx.globalAlpha = s ? 0.7 : 0.35; ctx.font = 'bold 11px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center';
-      if(side === 'left'){ ctx.fillText('jump', ox, oy - STICK_R - 8); ctx.fillText('drop', ox, oy + STICK_R + 16); }
-      else ctx.fillText('aim + fire', ox, oy + STICK_R + 16);
+      ctx.globalAlpha = s ? 0.7 : 0.35; ctx.font = 'bold 14px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center';
+      if(side === 'left'){ ctx.fillText('jump', ox, oy - STICK_R - 9); ctx.fillText('drop', ox, oy + STICK_R + 19); }
+      else ctx.fillText('aim + fire', ox, oy + STICK_R + 19);
     }
     const blink = player && player.blink > 0;
     ctx.strokeStyle = '#ff8fd0'; ring(BLINK_BTN.x, BLINK_BTN.y, BLINK_BTN.r, blink ? (blinkTouch !== null ? 0.9 : 0.6) : 0.15);
-    ctx.fillStyle = '#ff8fd0'; ctx.globalAlpha = blink ? 0.8 : 0.2; ctx.font = 'bold 13px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillStyle = '#ff8fd0'; ctx.globalAlpha = blink ? 0.8 : 0.2; ctx.font = 'bold 15px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(blink ? 'Blink ' + player.blink : 'Blink', BLINK_BTN.x, BLINK_BTN.y);
     ctx.strokeStyle = '#e6e1d6'; ring(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.r, 0.4);
-    ctx.fillStyle = '#e6e1d6'; ctx.globalAlpha = 0.6; ctx.fillRect(PAUSE_BTN.x - 7, PAUSE_BTN.y - 8, 5, 16); ctx.fillRect(PAUSE_BTN.x + 2, PAUSE_BTN.y - 8, 5, 16);
+    ctx.fillStyle = '#e6e1d6'; ctx.globalAlpha = 0.6; ctx.fillRect(PAUSE_BTN.x - 8, PAUSE_BTN.y - 9, 6, 18); ctx.fillRect(PAUSE_BTN.x + 2, PAUSE_BTN.y - 9, 6, 18);
     ctx.restore();
   }
 
@@ -1220,10 +1256,11 @@
     }
     if(toast && mode === 'play'){
       ctx.globalAlpha = clamp(toast.life / 0.5, 0, 1);
-      ctx.font = 'bold 15px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'center';
+      const big = phoneLayout.matches;
+      ctx.font = `bold ${big ? 18 : 15}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'center';
       ctx.fillStyle = '#000a'; const tw = ctx.measureText(toast.s).width + 28;
-      ctx.fillRect(VW / 2 - tw / 2, VH - 58, tw, 28);
-      ctx.fillStyle = '#e6e1d6'; ctx.fillText(toast.s, VW / 2, VH - 39);
+      ctx.fillRect(VW / 2 - tw / 2, VH - (big ? 64 : 58), tw, big ? 32 : 28);
+      ctx.fillStyle = '#e6e1d6'; ctx.fillText(toast.s, VW / 2, VH - (big ? 42 : 39));
       ctx.globalAlpha = 1;
     }
     if(hurtFlash > 0){
@@ -1236,8 +1273,9 @@
   // Tutorial signs are painted on the cave wall, OvO-style, and stay readable in
   // the dark. Text in [brackets] is drawn as a key cap.
   function drawSign(s){
-    const lines = (touchMode && s.touch || s.text).split('\n'), LH = 18, cx = s.x * T + T / 2;
-    ctx.font = 'bold 13px ui-sans-serif, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    // A phone draws the cave smaller than a desktop does, so its signs use bigger letters.
+    const big = phoneLayout.matches, lines = (touchMode && s.touch || s.text).split('\n'), LH = big ? 22 : 18, cx = s.x * T + T / 2;
+    ctx.font = `bold ${big ? 16 : 13}px ui-sans-serif, system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     const parts = lines.map(l => l.split(/(\[[^\]]+\])/).filter(Boolean));
     const width = seg => seg.startsWith('[') ? ctx.measureText(seg.slice(1, -1)).width + 12 : ctx.measureText(seg).width;
     const widths = parts.map(ps => ps.reduce((a, p) => a + width(p), 0));
@@ -1248,7 +1286,7 @@
       let x = cx - widths[i] / 2; const y = top + 5 + LH * i + LH / 2;
       for(const p of ps){
         if(p.startsWith('[')){ const k = p.slice(1, -1), kw = ctx.measureText(k).width + 8;
-          ctx.strokeStyle = '#8fdc6a'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 1, y - 9, kw, 18);
+          ctx.strokeStyle = '#8fdc6a'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 1, y - LH / 2, kw, LH);
           ctx.fillStyle = '#e8ffd0'; ctx.fillText(k, x + 5, y + 1); x += kw + 4; }
         else { ctx.fillStyle = i === 0 ? '#e6e1d6' : '#c9c2b4'; ctx.fillText(p, x, y + 1); x += ctx.measureText(p).width; }
       }
@@ -1413,6 +1451,9 @@
     else if(m === 'won') html = `<h2 class="good">The Warden falls</h2><p>All five depths in <b>${fmtTime(run.time)}</b> with <b>${run.kills}</b> kills on ${DIFFS[run.diff].name}.${run.newBest ? ' A new best run.' : ''}</p>
       ${diffs}${records}<div class="row"><button data-act="start">Delve again</button></div>`;
     overlay.innerHTML = html; overlay.hidden = false;
+    // A phone gives the canvas the corner the back link used, so the menus carry it.
+    const rows = overlay.querySelectorAll('.row');
+    if(phoneLayout.matches && rows.length) rows[rows.length - 1].insertAdjacentHTML('beforeend', '<a class="quiet" href="../index.html">All games</a>');
     // Every screen opens with an <h2>; it names the dialog (aria-labelledby).
     const title = overlay.querySelector('h2'); if(title) title.id = 'overlay-title';
     // Focus the main button without scrolling: on a short screen that would
@@ -1608,6 +1649,7 @@
   }
 
   // The title screen shows the first depth behind it, lit by an idle lantern.
+  fitView();
   run = null;
   loadDepth(0);
   player = { x: lvl.start[0] - 6, y: lvl.start[1] - 22, w: 12, h: 22, vx: 0, vy: 0, timers: {}, aegis: 0, blink: 0, walk: 0, ground: true, inv: 0, face: 1 };

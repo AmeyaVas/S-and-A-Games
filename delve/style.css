@@ -251,28 +251,51 @@ kbd {
   #hud { grid-template-columns: 1fr auto; }
 }
 
-/* Phones and tablets. The canvas takes as much of a landscape screen as it
-   can: the back link moves beside it, the title and the tray go, and the
-   stage swallows touches so dragging a stick never scrolls or zooms. */
+/* Phones and tablets. The game takes the whole screen: the HUD is a thin row
+   on top and the stage fills the rest, whatever its shape, because game.js
+   sizes the view to match it (fitView). The back link moves into the menus,
+   and the stage swallows touches so dragging a stick never scrolls or zooms. */
 #stage { touch-action: none; }
 #rotate { display: none; }
 
 @media (pointer: coarse) {
-  /* The side padding clears the notch and the home bar when the page runs
-     edge to edge (viewport-fit=cover). */
-  body { padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); gap: 8px; align-items: flex-start; }
-  .back { position: static; flex: none; white-space: nowrap; }
-  /* A blank twin of the back link on the right keeps the game centred. It
-     gives way first when the screen is too narrow for both. */
-  body::after { content: ''; flex: 0 1000 107px; }
-  #app { width: auto; flex: 0 1 calc((100vh - 48px) * 960 / 544); flex-basis: calc((100dvh - 48px - env(safe-area-inset-bottom)) * 960 / 544); min-width: 0; gap: 4px; }
+  /* The padding clears the notch and the home bar when the page runs edge to
+     edge (viewport-fit=cover). */
+  body {
+    display: block;
+    height: 100vh;
+    height: 100dvh;
+    padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+  }
+  .back { display: none; }
+  #app {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  h1 { display: none; }
+  #hud { grid-template-columns: 1fr auto; padding: 0 4px; }
+  #stage { grid-row: 2; grid-column: 1; aspect-ratio: auto; min-height: 0; }
+  #canvas { position: absolute; inset: 0; }
   #overlay { overflow-y: auto; justify-content: safe center; }
+  #overlay a.quiet {
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    text-decoration: none;
+    padding: 10px 22px;
+    border: 1px solid var(--edge);
+    border-radius: 3px;
+    background: var(--plate);
+    color: var(--muted);
+  }
 
   /* No room below the canvas, so the powerups float over its top-left corner
      (the pause button has the top-right) and let touches through. They hide
      while a menu is open; relics are listed in the pause menu instead. */
-  #app { display: grid; grid-template-columns: minmax(0, 1fr); }
-  #stage { grid-row: 2; grid-column: 1; }
   #relics { display: none; }
   #tray {
     grid-row: 2; grid-column: 1;
@@ -287,13 +310,11 @@ kbd {
     pointer-events: none;
   }
   #powers { gap: 3px; }
-  #tray .chip { font-size: 10px; padding: 3px 5px; background: #15130fcc; }
+  #tray .chip { font-size: 11px; padding: 3px 5px; background: #15130fcc; }
   #app:has(#overlay:not([hidden])) #tray { display: none; }
 }
 
 @media (pointer: coarse) and (max-height: 520px) {
-  h1 { display: none; }
-  #hud { grid-template-columns: 1fr auto; }
   #overlay { gap: 6px; padding: 10px; }
   #overlay h2 { font-size: 24px; }
   #overlay p { font-size: 13px; }
@@ -318,12 +339,6 @@ kbd {
     background: var(--ground);
   }
 }
-
-/* Fullscreen on a phone: the back link goes (leaving fullscreen is the way
-   out) and the game takes the whole screen less the HUD. */
-:fullscreen body { padding: 4px; }
-:fullscreen .back, :fullscreen body::after { display: none; }
-:fullscreen #app { flex: 0 1 calc((100vh - 36px) * 960 / 544); }
 
 /* Difficulty: one segmented row, the chosen one lit. */
 .diffs { display: flex; flex-wrap: wrap; justify-content: center; }
