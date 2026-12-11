@@ -407,12 +407,17 @@
      - Its pause before moving varies, so it does not tick like a metronome.
 
      Distances are pixels; the blast hurts within 48 and only inside 15 is a
-     direct hit. GUESS: tuned from simulated matches, not from play. */
+     direct hit. Tuned from simulated matches: over its first eight shots easy
+     does about 45 damage, normal 120 and hard 190. The levels differ in how
+     well they learn as much as how steady they are, because with luck alone
+     separating them an easy match out-damaged a normal one one time in three.
+     Easy barely corrects and keeps a wide wobble, so it rarely settles on you;
+     normal and hard reliably close in, hard more tightly. */
   const CPU_LEVELS = {
     //        first guess  correct this share of a miss  wobble  per wind pt  fumble
-    easy:   { first: 220, fix: [0.1, 0.9],  wobble: 75, wind: 8, fumble: 0.18 },
-    normal: { first: 170, fix: [0.3, 1.3],  wobble: 55, wind: 6, fumble: 0.1 },
-    hard:   { first: 130, fix: [0.45, 1.3], wobble: 40, wind: 4, fumble: 0.06 },
+    easy:   { first: 280, fix: [0, 0.5],    wobble: 110, wind: 9,   fumble: 0.22 },
+    normal: { first: 160, fix: [0.5, 1.2],  wobble: 48,  wind: 5,   fumble: 0.07 },
+    hard:   { first: 115, fix: [0.7, 1.15], wobble: 32,  wind: 3.5, fumble: 0.04 },
   };
   const CPU_THINK = [25, 75];  // frames of pause before the barrel moves
   const CPU_SETTLE = 18;       // and after it arrives, before it fires

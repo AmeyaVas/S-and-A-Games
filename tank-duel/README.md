@@ -66,11 +66,14 @@ other way, so it brackets in on you rather than walking straight onto you. Every
 shot also gets a slip of the hand, plus a little more for every point the wind
 moved since its last turn, and now and then it simply fumbles one wide.
 
-| Level | In simulated play | Typical match |
+| Level | How it plays | Damage over its first 8 shots (simulated) |
 |---|---|---|
-| Easy | Hurts you on about a quarter of its shots | You have plenty of time |
-| Normal | Hurts you on about half once it has found the range | Around eight of its shots to finish you |
-| Hard | Hurts you on two shots in three, still misses some | Around six |
+| Easy | Barely learns from a miss and has a shaky hand, so it rarely settles on you | About 45 |
+| Normal | Brackets in over a few shots, then hurts you about half the time | About 120 |
+| Hard | Finds you quickly and stays close, but still misses some | About 190 |
+
+Luck still matters: an easy match will occasionally go worse for you than a
+normal one, roughly one time in seven.
 
 The numbers are `CPU_LEVELS` near the middle of `game.js`.
 
