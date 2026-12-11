@@ -27,7 +27,7 @@
       </div>
 
       <div class="side right" id="side2">
-        <span class="who">Player 2</span>
+        <span class="who" id="name2">Player 2</span>
         <div class="hp"><i id="hp2"></i></div>
       </div>
     </header>
@@ -37,7 +37,19 @@
       <canvas id="canvas" width="900" height="500" role="img" aria-label="Tank Duel battlefield: two tanks either side of a hill. Set angle and power, then fire, using the controls below."></canvas>
 
       <div id="settings" role="dialog" aria-modal="true" aria-labelledby="setTitle" hidden>
-        <h2 id="setTitle">Wind</h2>
+        <h2 id="setTitle">Opponent</h2>
+
+        <label class="row">
+          <span>Player 2</span>
+          <select id="setFoe">
+            <option value="human" selected>A person</option>
+            <option value="easy">Computer &middot; easy</option>
+            <option value="normal">Computer &middot; normal</option>
+            <option value="hard">Computer &middot; hard</option>
+          </select>
+        </label>
+
+        <h2>Wind</h2>
 
         <label class="row">
           <span>Wind on</span>

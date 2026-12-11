@@ -28,7 +28,7 @@
      baked in. windMax is the most it can ever blow; windStep is how far it may
      move between shots, never below 1 so the wind is never simply static.
      These survive a restart — you set them for the group, not for the round. */
-  const cfg = { windOn: true, windMax: 12, windStep: 4 };
+  const cfg = { windOn: true, windMax: 12, windStep: 4, foe: 'human' };
   const SPEED      = 0.18;  // muzzle px per step, per unit of power
   const SUBSTEPS   = 4;     // collision accuracy within one animation frame
   const BLAST_R    = 30;    // crater radius
@@ -106,7 +106,7 @@
     makeGround();
     tanks = [
       { x: 90,     hp: 100, angle: 45,  power: 55, colour: '#e0683c', name: 'Player 1' },
-      { x: W - 90, hp: 100, angle: 135, power: 55, colour: '#4f9fd4', name: 'Player 2' },
+      { x: W - 90, hp: 100, angle: 135, power: 55, colour: '#4f9fd4', name: foeName() },
     ];
     for (const t of tanks) t.y = groundAt(t.x);
     turn = 0;
@@ -114,6 +114,8 @@
     phase = 'aim';
     shake = 0;
     puffs = [];
+    cpu.plan = null;
+    cpu.shots = 0;
     wind = cfg.windOn ? Math.round((Math.random() * 2 - 1) * cfg.windMax) : 0;
     document.getElementById('overlay').hidden = true;
     syncHud();
@@ -241,6 +243,7 @@
     shell = null;
     if (phase === 'over') return;
     turn = 1 - turn;
+    cpu.plan = null;
     newWind();
     phase = 'aim';
     syncHud();
@@ -271,6 +274,7 @@
     }
     if (e.key === 'r' || e.key === 'R') { reset(); return; }
     if (AIM_KEYS.has(e.key)) e.preventDefault();
+    if (cpuTurn()) return;   // the computer is aiming; hands off
     if (e.key === ' ') { fire(); return; }
     held.add(e.key);
   });
@@ -290,7 +294,7 @@
     const release = () => { held.delete(key); btn.classList.remove('down'); };
     btn.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (settingsOpen()) return;
+      if (settingsOpen() || cpuTurn()) return;
       held.add(key); btn.classList.add('down');
       try { btn.setPointerCapture(e.pointerId); } catch (_) { /* no capture */ }
     });
@@ -299,7 +303,7 @@
     btn.addEventListener('lostpointercapture', release);
     btn.addEventListener('contextmenu', e => e.preventDefault());
   }
-  document.getElementById('padFire').addEventListener('click', () => { if (!settingsOpen()) fire(); });
+  document.getElementById('padFire').addEventListener('click', () => { if (!settingsOpen() && !cpuTurn()) fire(); });
   document.getElementById('padNew').addEventListener('click', reset);
 
   // ---- settings --------------------------------------------------------
@@ -308,6 +312,7 @@
   const onBox = document.getElementById('setWindOn');
   const maxRange = document.getElementById('setWindMax');
   const stepRange = document.getElementById('setWindStep');
+  const foeSelect = document.getElementById('setFoe');
 
   const settingsOpen = () => !panel.hidden;
 
@@ -351,12 +356,23 @@
     cfg.windStep = Math.max(1, Number(stepRange.value)); syncPanel(); applyCfg();
   });
 
+  /* Switching opponent takes effect at once, mid-match included: if it is
+     player 2's turn the computer simply picks the controls up. */
+  foeSelect.addEventListener('change', () => {
+    cfg.foe = foeSelect.value;
+    tanks[1].name = foeName();
+    cpu.plan = null;
+    held.clear();
+    syncHud();
+  });
+
   syncPanel();
 
   /* Held keys nudge the numbers every frame, so a long press sweeps smoothly
      instead of stepping once per key repeat. */
   function readAim() {
     if (phase !== 'aim' || settingsOpen()) return;
+    if (cpuTurn()) { driveCpu(); return; }
     const t = tanks[turn];
 
     /* Up raises the barrel and down drops it, for whichever tank is firing.
@@ -373,6 +389,114 @@
     if (held.has('ArrowLeft'))  t.power = Math.max(POWER_MIN, t.power - 0.8);
   }
 
+  // ---- computer opponent ----------------------------------------------
+
+  /* The computer always plays the right-hand tank. It can work out a perfect
+     shot — simulate() is the real flight — so its skill lies entirely in the
+     mistakes it makes on purpose, and those are modelled on a person's:
+
+     - It carries an error: how far from your tank it is really aiming, in
+       pixels along the ground. The first shot is a rough guess.
+     - After each shot it sees where that one landed and corrects, but not
+       exactly: it may fix only part of the miss, or overshoot the other way,
+       so it brackets in rather than walking straight onto you.
+     - Every shot also gets a fresh wobble, a slip of the hand, and a further
+       wobble for every point the wind moved since its last shot, because a
+       new wind reading spoils the correction it had worked out.
+     - Now and then it simply fumbles one and the shot goes well wide.
+     - Its pause before moving varies, so it does not tick like a metronome.
+
+     Distances are pixels; the blast hurts within 48 and only inside 15 is a
+     direct hit. Tuned from simulated matches: over its first eight shots easy
+     does about 45 damage, normal 120 and hard 190. The levels differ in how
+     well they learn as much as how steady they are, because with luck alone
+     separating them an easy match out-damaged a normal one one time in three.
+     Easy barely corrects and keeps a wide wobble, so it rarely settles on you;
+     normal and hard reliably close in, hard more tightly. */
+  const CPU_LEVELS = {
+    //        first guess  correct this share of a miss  wobble  per wind pt  fumble
+    easy:   { first: 280, fix: [0, 0.5],    wobble: 110, wind: 9,   fumble: 0.22 },
+    normal: { first: 160, fix: [0.5, 1.2],  wobble: 48,  wind: 5,   fumble: 0.07 },
+    hard:   { first: 115, fix: [0.7, 1.15], wobble: 32,  wind: 3.5, fumble: 0.04 },
+  };
+  const CPU_THINK = [25, 75];  // frames of pause before the barrel moves
+  const CPU_SETTLE = 18;       // and after it arrives, before it fires
+
+  const cpu = { plan: null, shots: 0, err: 0, lastMiss: 0, lastWind: 0 };
+
+  const cpuTurn = () => cfg.foe !== 'human' && turn === 1 && phase !== 'over';
+  function foeName() { return cfg.foe === 'human' ? 'Player 2' : 'Computer'; }
+
+  function gauss() {
+    let u = 0, v = 0;
+    while (!u) u = Math.random();
+    while (!v) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  /* Search every angle the right-hand tank would sensibly use and every power
+     for the shot that comes down nearest the chosen spot. Ties go to the angle
+     nearest 135, so it prefers a normal arc to a freak skim or a mortar. */
+  function planCpuShot() {
+    const t = tanks[1], foe = tanks[0];
+    const lv = CPU_LEVELS[cfg.foe] || CPU_LEVELS.normal;
+    const rand = (a, b) => a + Math.random() * (b - a);
+
+    let err;
+    if (cpu.shots === 0) {
+      err = gauss() * lv.first;
+    } else {
+      // Fix part of the last miss (or too much of it), then wobble.
+      err = cpu.lastMiss * (1 - rand(lv.fix[0], lv.fix[1]))
+          + gauss() * lv.wobble
+          + gauss() * lv.wind * Math.abs(wind - cpu.lastWind);
+    }
+    if (Math.random() < lv.fumble) err += (Math.random() < 0.5 ? -1 : 1) * rand(110, 220);
+    cpu.err = err;
+
+    const tx = Math.max(0, Math.min(W - 1, foe.x + err));
+    const ty = Math.abs(tx - foe.x) < DIRECT_R ? foe.y - 10 : groundAt(tx);
+
+    let best = null;
+    for (let ang = 95; ang <= 172; ang += 1) {
+      for (let pw = POWER_MIN; pw <= POWER_MAX; pw += 0.5) {
+        const r = simulate(t, ang, pw);
+        if (r.out) continue;
+        const d = Math.hypot(r.x - tx, r.y - ty) + Math.abs(ang - 135) * 0.05;
+        if (!best || d < best.d) best = { d, ang, pw };
+      }
+    }
+    // Walled in with nothing that lands: lob it hard and high.
+    if (!best) best = { ang: 120, pw: POWER_MAX };
+
+    /* What it will see land: the miss it corrects from next turn. A shot that
+       leaves the field reads as a big miss in that direction. */
+    const r = simulate(t, best.ang, best.pw);
+    cpu.lastMiss = r.out ? Math.sign(r.x - foe.x) * 300 : r.x - foe.x;
+    cpu.lastWind = wind;
+
+    const wait = Math.round(rand(CPU_THINK[0], CPU_THINK[1]));
+    cpu.plan = { angle: best.ang, power: best.pw, wait, settle: CPU_SETTLE };
+  }
+
+  /* Swing the barrel and sweep the power at the same pace a held key does, so
+     you can watch it line up, then fire. */
+  function driveCpu() {
+    if (!cpu.plan) planCpuShot();
+    const p = cpu.plan, t = tanks[1];
+    if (p.wait > 0) { p.wait--; return; }
+    // Snap the last step onto the target: adding the remainder in floating
+    // point can leave a residue that never quite reaches zero.
+    const toward = (v, goal, rate) => Math.abs(goal - v) <= rate ? goal : v + Math.sign(goal - v) * rate;
+    const moving = t.angle !== p.angle || t.power !== p.power;
+    t.angle = toward(t.angle, p.angle, 0.9);
+    t.power = toward(t.power, p.power, 0.8);
+    if (moving) return;
+    if (p.settle-- > 0) return;
+    cpu.shots++;
+    fire();
+  }
+
   // ---- HUD -------------------------------------------------------------
 
   function syncHud() {
@@ -383,6 +507,8 @@
     document.getElementById('powerVal').textContent = Math.round(t.power);
     document.getElementById('turnWho').textContent = t.name;
     document.getElementById('turnWho').style.color = t.colour;
+    document.getElementById('name2').textContent = tanks[1].name;
+    document.getElementById('turn').lastChild.textContent = cpuTurn() ? ' is aiming' : ' to fire';
 
     const arrow = wind === 0 ? '—' : (wind > 0 ? '→' : '←');
     document.getElementById('windVal').textContent =

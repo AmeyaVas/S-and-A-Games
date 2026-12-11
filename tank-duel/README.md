@@ -1,8 +1,8 @@
 # Tank Duel
 
-A two-player artillery duel for one keyboard, built with plain HTML5 Canvas and vanilla JavaScript — no frameworks, no build step, no dependencies. Two tanks sit either side of a hill, take turns setting an angle and a power, and fire. The ground is a heightmap that craters where shells land, so the field slowly digs itself out from under both players.
+An artillery duel for two players on one keyboard, or one player against the computer, built with plain HTML5 Canvas and vanilla JavaScript — no frameworks, no build step, no dependencies. Two tanks sit either side of a hill, take turns setting an angle and a power, and fire. The ground is a heightmap that craters where shells land, so the field slowly digs itself out from under both players.
 
-This is the only game here you cannot play alone — it needs a second person in the room.
+With nobody else in the room, pick a computer opponent under **Settings** and it takes the right-hand tank.
 
 ## Setup
 
@@ -50,10 +50,37 @@ fixed direction of rotation, or it would be inverted for player 2.
 
 Shells that fly off the left or right edge are simply gone, and the turn passes. Going off the **top** is fine — lobbing a shell high over the ridge is a legitimate way to reach someone dug in on the far side.
 
+## Playing the computer
+
+Under **Settings → Opponent**, set **Player 2** to *Computer · easy*, *normal*
+or *hard*. It plays the right-hand tank, so you always go first. On its turn
+the dash reads "Computer is aiming", your keys and buttons do nothing, and you
+watch its barrel and power sweep into place before it fires. Switching takes
+effect at once, mid-match included, and lasts until you reload the page.
+
+The computer can work out a perfect shot, so its skill is in the mistakes it
+makes on purpose, and those are modelled on a person's. Its first shot is a
+rough guess. After that it corrects from where its last shot landed, but not
+exactly: sometimes it fixes only part of the miss, sometimes it overshoots the
+other way, so it brackets in on you rather than walking straight onto you. Every
+shot also gets a slip of the hand, plus a little more for every point the wind
+moved since its last turn, and now and then it simply fumbles one wide.
+
+| Level | How it plays | Damage over its first 8 shots (simulated) |
+|---|---|---|
+| Easy | Barely learns from a miss and has a shaky hand, so it rarely settles on you | About 45 |
+| Normal | Brackets in over a few shots, then hurts you about half the time | About 120 |
+| Hard | Finds you quickly and stays close, but still misses some | About 190 |
+
+Luck still matters: an easy match will occasionally go worse for you than a
+normal one, roughly one time in seven.
+
+The numbers are `CPU_LEVELS` near the middle of `game.js`.
+
 ## Settings
 
-**Settings**, beside the wind reading at the top, opens a panel with three
-controls. Changes take effect straight away and survive <kbd>R</kbd>, so you set
+**Settings**, beside the wind reading at the top, opens a panel with the
+opponent picker above and three wind controls below. Changes take effect straight away and survive <kbd>R</kbd>, so you set
 them once for the group rather than once per round. They are not saved between
 visits — reloading the page returns to the defaults below.
 
