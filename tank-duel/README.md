@@ -101,8 +101,8 @@ and on a focused checkbox it would silently flip the wind off instead.
 
 ## Sound
 
-Aiming, firing, explosions and direct hits are short recordings in
-[`sounds/`](sounds/), with their volumes in `CLIPS` near the top of
+Aiming, firing, the wind around a flying shell, explosions and direct hits are
+short recordings in [`sounds/`](sounds/), with their volumes in `CLIPS` near the top of
 [`game.js`](game.js). To change one, replace its MP3 with another of the same name.
 They come from the
 [game-sound-effects](https://www.npmjs.com/package/game-sound-effects) collection,

@@ -56,7 +56,7 @@
   // ---- sound -----------------------------------------------------------
 
   /* Recorded sounds, and how loud to play each. The file is sounds/<name>.mp3. */
-  const CLIPS = { tick: 0.56, fire: 1.46, blast: 1.52, clang: 1.52 };
+  const CLIPS = { tick: 0.56, fire: 1.46, blast: 1.52, clang: 1.52, flight: 0.18 };
 
   /* The two tunes are made by code: a row of numbers for zzfxSamples (zzfx.js),
      in its order: volume, randomness, frequency, attack, sustain, release, shape,
@@ -67,7 +67,7 @@
     lose:  [.32, 0, 294, .01, .32, .34, 5, 1, 0, 0, -55, .16, 0, 0, 0, 0, .06],
   };
 
-  const audio = { ctx: null, out: null, made: {}, waking: false, lastTick: 0, ending: 0 };
+  const audio = { ctx: null, out: null, made: {}, waking: false, lastTick: 0, ending: 0, wind: null };
 
   /* Load the recordings straight away, so the first one is ready in time. A page
      opened as a file may not fetch them; play() then uses an audio element. */
@@ -147,6 +147,54 @@
     if (now - audio.lastTick < 70) return;
     audio.lastTick = now;
     play('tick', 0.8 + level * 0.6);
+  }
+
+  /* Wind that rushes past for as long as a shell is in the air, higher in pitch
+     on the way up and lower on the way down. Called every frame with the shell,
+     or null, so it stops however the flight ends. */
+  function syncFlight(shell) {
+    const ctx = audio.ctx;
+    if (!shell || !ctx || !cfg.volume || document.hidden) {
+      if (audio.wind) audio.wind.stop();
+      audio.wind = null;
+      return;
+    }
+    const rate = Math.max(0.7, Math.min(1.3, 1 - shell.vy * 0.017));
+    if (!audio.wind) {
+      if (location.protocol === 'file:') audio.wind = flightFile();
+      else if (audio.made.flight && ctx.state === 'running') audio.wind = flightLoop(ctx);
+      else return;
+    }
+    audio.wind.rate(rate);
+  }
+  // No frames run while the tab is hidden, so nothing else would stop it.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) syncFlight(null); });
+
+  function flightLoop(ctx) {
+    const src = ctx.createBufferSource(), vol = ctx.createGain();
+    src.buffer = audio.made.flight;
+    src.loop = true;
+    vol.gain.value = 0;
+    vol.gain.setTargetAtTime(CLIPS.flight, ctx.currentTime, 0.04);
+    src.connect(vol);
+    vol.connect(audio.out);
+    src.start();
+    return {
+      rate(r) { src.playbackRate.value = r; },
+      stop() {
+        vol.gain.setTargetAtTime(0, ctx.currentTime, 0.015);   // a hard cut would click
+        src.stop(ctx.currentTime + 0.1);
+      },
+    };
+  }
+
+  function flightFile() {
+    const clip = new Audio('sounds/flight.mp3');
+    clip.loop = true;
+    clip.preservesPitch = false;
+    clip.volume = loudness() * CLIPS.flight;
+    clip.play().catch(() => { /* carry on without it */ });
+    return { rate(r) { clip.playbackRate = r; }, stop() { clip.pause(); } };
   }
 
   // ---- terrain ---------------------------------------------------------
@@ -776,6 +824,7 @@
     if (t.power !== power) tickAim(t.power / POWER_MAX);
     else if (t.angle !== angle) tickAim(Math.sin(t.angle * Math.PI / 180));
     if (phase === 'fly' && shell) stepShell();
+    syncFlight(phase === 'fly' ? shell : null);
     if (phase === 'aim') syncHud();
     draw();
     if (adminOn && (admin.tick = (admin.tick + 1) % 10) === 0) refreshAdmin();
