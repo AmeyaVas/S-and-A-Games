@@ -14,7 +14,8 @@ request that ships it.
 
 ## Pentakeover
 
-- Nothing yet.
+- [ ] Add sound once the game has been reworked. The other games mix short
+      recordings with ZzFX, each in its own folder.
 
 ## Tank Duel
 
@@ -27,10 +28,6 @@ request that ships it.
 
 ## Everything
 
-- [ ] Add sound to the other four games: Gravity Golf, Castle Defense,
-      Pentakeover and Delve. Tank Duel has it. Plan: the same retro sound
-      generator (ZzFX), copied into each game's own folder, with no audio files
-      and nothing shared between games.
 - [ ] Make a sixth game: a solo arcade high-score chaser, in the Snake or
       falling-blocks family. Self-contained canvas, local high score, no shared
       code.

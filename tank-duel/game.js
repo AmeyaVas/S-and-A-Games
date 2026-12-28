@@ -55,23 +55,33 @@
 
   // ---- sound -----------------------------------------------------------
 
-  /* Every effect is a row of numbers for zzfxSamples (zzfx.js), in its order:
-     volume, randomness, frequency, attack, sustain, release, shape, shape
-     curve, slide, delta slide, pitch jump, jump time, repeat, noise,
-     modulation, bit crush, delay, sustain volume, decay, tremolo, filter.
-     Randomness stays 0 because each sound is made once and kept; play() varies
-     the pitch instead. */
+  /* Recorded sounds, and how loud to play each. The file is sounds/<name>.mp3. */
+  const CLIPS = { tick: 0.56, fire: 1.46, blast: 1.52, clang: 1.52, flight: 0.18 };
+
+  /* The two tunes are made by code: a row of numbers for zzfxSamples (zzfx.js),
+     in its order: volume, randomness, frequency, attack, sustain, release, shape,
+     shape curve, slide, delta slide, pitch jump, jump time, repeat, noise,
+     modulation, bit crush, delay, sustain volume, decay, tremolo, filter. */
   const SOUNDS = {
-    tick:  [.12, 0, 520, 0, .006, .014, 1],
-    fire:  [.42, 0, 190, .004, .03, .26, 4, 1.4, -.8, 0, 0, 0, 0, .3, 0, 0, 0, .7, .05, 0, -1800],
-    blast: [.55, 0, 70, .008, .1, .75, 4, 1.2, -.06, 0, 0, 0, 0, .6, 0, .3, 0, .6, .12],
-    clang: [.6, 0, 620, .002, .03, .38, 2, 1.6, -.6, 0, 0, 0, 0, .08, 37, 0, .05, .6, .04],
-    gone:  [.22, 0, 640, .03, .04, .32, 0, 1, -2.4, 0, 0, 0, 0, .05],
     win:   [.32, 0, 392, .01, .3, .3, 5, 1, 0, 0, 131, .11, 0, 0, 0, 0, .06],
     lose:  [.32, 0, 294, .01, .32, .34, 5, 1, 0, 0, -55, .16, 0, 0, 0, 0, .06],
   };
 
-  const audio = { ctx: null, out: null, made: {}, waking: false, lastTick: 0, ending: 0 };
+  const audio = { ctx: null, out: null, made: {}, waking: false, lastTick: 0, ending: 0, wind: null };
+
+  /* Load the recordings straight away, so the first one is ready in time. A page
+     opened as a file may not fetch them; play() then uses an audio element. */
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (Offline && location.protocol !== 'file:') {
+    const decoder = new Offline(1, 1, 44100);
+    for (const name in CLIPS) {
+      fetch(`sounds/${name}.mp3`)
+        .then(res => { if (!res.ok) throw new Error(res.status); return res.arrayBuffer(); })
+        .then(data => new Promise((ok, no) => decoder.decodeAudioData(data, ok, no)))
+        .then(buffer => { audio.made[name] = buffer; })
+        .catch(() => { /* this one stays silent */ });
+    }
+  }
 
   /* Browsers keep a page silent until the player does something, and phones
      may silence it again after a call or an app switch, so every press checks.
@@ -93,23 +103,37 @@
   for (const type of ['keydown', 'pointerup', 'click']) addEventListener(type, wakeAudio, true);
 
   // Squared, because loudness is heard that way: halfway sounds like half.
+  const loudness = () => (cfg.volume / 10) ** 2;
   function syncVolume() {
-    if (audio.out) audio.out.gain.value = (cfg.volume / 10) ** 2;
+    if (audio.out) audio.out.gain.value = loudness();
+  }
+
+  function playFile(name, rate) {
+    const clip = new Audio(`sounds/${name}.mp3`);
+    clip.preservesPitch = false;
+    clip.playbackRate = rate;
+    clip.volume = Math.min(1, loudness() * CLIPS[name]);
+    clip.play().catch(() => { /* carry on without it */ });
   }
 
   function play(name, rate = 1) {
     const ctx = audio.ctx;
     // A sound started while paused waits, and would go off late with the rest.
     if (!ctx || !cfg.volume || (ctx.state !== 'running' && !audio.waking)) return;
-    if (!audio.made[name]) {
+    if (CLIPS[name]) {
+      if (location.protocol === 'file:') { playFile(name, rate); return; }
+      if (!audio.made[name]) return;       // not loaded yet
+    } else if (!audio.made[name]) {
       const samples = zzfxSamples(...SOUNDS[name]);
       audio.made[name] = ctx.createBuffer(1, samples.length, 44100);
       audio.made[name].getChannelData(0).set(samples);
     }
-    const src = ctx.createBufferSource();
+    const src = ctx.createBufferSource(), vol = ctx.createGain();
     src.buffer = audio.made[name];
     src.playbackRate.value = rate;
-    src.connect(audio.out);
+    vol.gain.value = CLIPS[name] ?? 1;
+    src.connect(vol);
+    vol.connect(audio.out);
     src.start();
   }
 
@@ -123,6 +147,54 @@
     if (now - audio.lastTick < 70) return;
     audio.lastTick = now;
     play('tick', 0.8 + level * 0.6);
+  }
+
+  /* Wind that rushes past for as long as a shell is in the air, higher in pitch
+     on the way up and lower on the way down. Called every frame with the shell,
+     or null, so it stops however the flight ends. */
+  function syncFlight(shell) {
+    const ctx = audio.ctx;
+    if (!shell || !ctx || !cfg.volume || document.hidden) {
+      if (audio.wind) audio.wind.stop();
+      audio.wind = null;
+      return;
+    }
+    const rate = Math.max(0.7, Math.min(1.3, 1 - shell.vy * 0.017));
+    if (!audio.wind) {
+      if (location.protocol === 'file:') audio.wind = flightFile();
+      else if (audio.made.flight && ctx.state === 'running') audio.wind = flightLoop(ctx);
+      else return;
+    }
+    audio.wind.rate(rate);
+  }
+  // No frames run while the tab is hidden, so nothing else would stop it.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) syncFlight(null); });
+
+  function flightLoop(ctx) {
+    const src = ctx.createBufferSource(), vol = ctx.createGain();
+    src.buffer = audio.made.flight;
+    src.loop = true;
+    vol.gain.value = 0;
+    vol.gain.setTargetAtTime(CLIPS.flight, ctx.currentTime, 0.04);
+    src.connect(vol);
+    vol.connect(audio.out);
+    src.start();
+    return {
+      rate(r) { src.playbackRate.value = r; },
+      stop() {
+        vol.gain.setTargetAtTime(0, ctx.currentTime, 0.015);   // a hard cut would click
+        src.stop(ctx.currentTime + 0.1);
+      },
+    };
+  }
+
+  function flightFile() {
+    const clip = new Audio('sounds/flight.mp3');
+    clip.loop = true;
+    clip.preservesPitch = false;
+    clip.volume = loudness() * CLIPS.flight;
+    clip.play().catch(() => { /* carry on without it */ });
+    return { rate(r) { clip.playbackRate = r; }, stop() { clip.pause(); } };
   }
 
   // ---- terrain ---------------------------------------------------------
@@ -263,7 +335,7 @@
 
       // A shell that leaves the sides is simply gone. Leaving the top is
       // fine — high lobs are a legitimate way over the ridge.
-      if (shell.x < -40 || shell.x > W + 40) { play('gone'); endTurn(); return; }
+      if (shell.x < -40 || shell.x > W + 40) { endTurn(); return; }
 
       for (const t of tanks) {
         if (Math.hypot(shell.x - t.x, shell.y - (t.y - 10)) < DIRECT_R) {
@@ -752,6 +824,7 @@
     if (t.power !== power) tickAim(t.power / POWER_MAX);
     else if (t.angle !== angle) tickAim(Math.sin(t.angle * Math.PI / 180));
     if (phase === 'fly' && shell) stepShell();
+    syncFlight(phase === 'fly' ? shell : null);
     if (phase === 'aim') syncHud();
     draw();
     if (adminOn && (admin.tick = (admin.tick + 1) % 10) === 0) refreshAdmin();
