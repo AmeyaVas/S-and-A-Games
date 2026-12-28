@@ -27,7 +27,8 @@
   /* Wind is the one thing players argue about, so it is adjustable rather than
      baked in. windMax is the most it can ever blow; windStep is how far it may
      move between shots, never below 1 so the wind is never simply static.
-     These survive a restart — you set them for the group, not for the round. */
+     These survive a restart and a reload — you set them for the group, not for
+     the round. */
   const cfg = { windOn: true, windMax: 12, windStep: 4, foe: 'human' };
   const SPEED      = 0.18;  // muzzle px per step, per unit of power
   const SUBSTEPS   = 4;     // collision accuracy within one animation frame
@@ -366,7 +367,36 @@
     syncHud();
   });
 
+  /* What was picked last time, put back before the first match is dealt. Each
+     value is checked on its own, so one that is missing or out of range falls
+     back to its default without taking the others with it. */
+  const SETTINGS_KEY = 'tankduel.settings';
+
+  function saveCfg() {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cfg)); } catch (_) { /* this visit only */ }
+  }
+
+  function loadCfg() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SETTINGS_KEY)); } catch (_) { /* defaults */ }
+    if (!d) return;
+    const fits = (v, range) => Number.isInteger(v) && v >= Number(range.min) && v <= Number(range.max);
+    if (typeof d.windOn === 'boolean') cfg.windOn = d.windOn;
+    if (fits(d.windMax, maxRange)) cfg.windMax = d.windMax;
+    if (fits(d.windStep, stepRange)) cfg.windStep = d.windStep;
+    if ([...foeSelect.options].some(o => o.value === d.foe)) cfg.foe = d.foe;
+  }
+
+  loadCfg();
+  onBox.checked = cfg.windOn;
+  maxRange.value = cfg.windMax;
+  stepRange.value = cfg.windStep;
+  foeSelect.value = cfg.foe;
   syncPanel();
+
+  // Every control in the panel is a setting, so one listener saves them all.
+  // It runs after the control's own, once cfg holds the new value.
+  panel.addEventListener('change', saveCfg);
 
   /* Held keys nudge the numbers every frame, so a long press sweeps smoothly
      instead of stepping once per key repeat. */
