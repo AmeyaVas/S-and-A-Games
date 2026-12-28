@@ -64,6 +64,7 @@ function createGame(opts) {
     current: 0,
     round: 1,
     winner: null,
+    cue: null,             // what just happened, for the interface to give a sound
     log: []
   };
 
@@ -221,6 +222,7 @@ function beginTurn(state) {
     }
   }
 
+  setCue(state, 'turn', f.id);
   logMsg(state, `${f.label} — ${income >= 0 ? '+' : ''}${income} gold (${f.gold} in treasury).`, 'turn', f.id);
 }
 
@@ -271,6 +273,7 @@ function recruit(state, region, fid, type) {
   const u = makeUnit(type, fid);
   u.mp = 0;                       // mustered this turn, marches the next
   region.units.push(u);
+  setCue(state, 'recruit', fid);
   logMsg(state, `${state.factions[fid].label} musters a ${UNITS[type].name}.`, 'info', fid);
   return true;
 }
@@ -330,6 +333,7 @@ function expand(state, station, region, fid) {
   // undefended, which is the real price of taking it with coin instead of blood.
   region.units = [];
   region.owner = fid;
+  setCue(state, 'expand', fid);
   logMsg(state, `${f.label} expands into ${regionLabel(region)} for ${cost} gold.`, 'good', fid);
   return true;
 }
@@ -349,6 +353,7 @@ function moveUnits(state, from, to, units, fid) {
 
   if (kind === 'move' || kind === 'claim') {
     const wasOwner = to.owner;
+    setCue(state, kind === 'claim' ? 'claim' : 'march', fid, wasOwner);
     for (const u of units) {
       from.units.splice(from.units.indexOf(u), 1);
       u.mp -= 1;
@@ -391,6 +396,8 @@ function moveUnits(state, from, to, units, fid) {
     outcome = 'repulsed';
   }
 
+  setCue(state, outcome === 'captured' ? 'captured' : 'repulsed', fid, defOwner);
+
   const lostA = before.att - attackers.length;
   const lostD = before.def - defenders.length;
   const verb = outcome === 'captured' ? 'takes' : outcome === 'mutual' ? 'bleeds out over' : 'is thrown back from';
@@ -413,6 +420,7 @@ function bombard(state, from, to, crews, fid) {
   if (!canBombard(state, from, to, crews, fid)) return null;
   const targetOwner = to.owner;
   const before = to.units.length;
+  setCue(state, 'bombard', fid, targetOwner);
   const res = resolveBombard(crews, to.units, to, state.rng);
   for (const u of crews) { u.mp = 0; u.bombarded = true; }
   logMsg(state,
@@ -439,6 +447,7 @@ function redeploy(state, from, to, units, fid) {
     u.mp = 0;
     to.units.push(u);
   }
+  setCue(state, 'march', fid);
   logMsg(state, `${state.factions[fid].label} rails ${units.length} unit${units.length > 1 ? 's' : ''} to ${regionLabel(to)}.`, 'info', fid);
   return true;
 }
@@ -450,6 +459,12 @@ function regionLabel(region) {
   // Maps built before grid references existed, and any region assembled by hand
   // in a test, still need something to be called.
   return (region.grid || 'R' + region.id) + suffix;
+}
+
+/* The rules make no noise themselves: they leave the latest event here, `by`
+ * whoever did it and `to` whoever it was done to, and ui.js plays it. */
+function setCue(state, name, by, to) {
+  state.cue = { name, by, to: to === undefined ? null : to };
 }
 
 function logMsg(state, text, tone, fid) {
