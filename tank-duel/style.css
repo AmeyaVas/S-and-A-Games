@@ -186,8 +186,8 @@ canvas {
 /* On a phone held upright the field is only a couple of hundred pixels
    tall, far too short for the panel, which spilled out over the header and
    the dash. There it takes the whole screen instead, and scrolls if even
-   that is not enough. */
-@media (max-width: 600px) {
+   that is not enough. A phone on its side is just as short. */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 560px) {
   #settings {
     position: fixed;
     z-index: 20;
@@ -195,6 +195,9 @@ canvas {
     overflow-y: auto;
     border-radius: 0;
   }
+}
+@media (pointer: coarse) and (max-height: 560px) {
+  #settings { gap: 8px; padding: 14px; }
 }
 
 #settings h2 {

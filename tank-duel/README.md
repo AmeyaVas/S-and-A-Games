@@ -80,13 +80,14 @@ The numbers are `CPU_LEVELS` near the middle of `game.js`.
 ## Settings
 
 **Settings**, beside the wind reading at the top, opens a panel with the
-opponent picker above and three wind controls below. Changes take effect
+opponent picker, the sound volume and three wind controls. Changes take effect
 straight away and survive <kbd>R</kbd>, so you set them once for the group
 rather than once per round. They are also saved in the browser, so the next
 visit starts with whatever you last picked.
 
 | Setting | Default | What it does |
 |---|---|---|
+| Volume | 5 | How loud the sound effects are, from 0 to 10. At 0 the game is silent and the readout says `off`. |
 | Wind on | on | Switch the wind off entirely. The readout says `off` and shells fly on gravity alone. |
 | Strength | 12 | The most the wind can ever blow, either way. At 25 a long shot needs a large correction; at 3 it is barely a nudge. |
 | Shift per turn | 4 | How far the wind may move between shots, from **1** to 12. Low keeps it readable between turns; high makes every shot a fresh problem. It cannot be set to 0 — the wind always moves a little. |
@@ -98,6 +99,19 @@ Pressing <kbd>Space</kbd> with the panel open closes it rather than firing —
 the Done button takes focus deliberately, because Space is fire everywhere else
 and on a focused checkbox it would silently flip the wind off instead.
 
+## Sound
+
+Every effect is generated in the browser when it is first needed, so there are
+no audio files. The generator is a trimmed copy of
+[ZzFX](https://github.com/KilledByAPixel/ZzFX) by Frank Force (MIT licence,
+kept at the top of [`zzfx.js`](zzfx.js)), and each effect is one row of numbers
+in `SOUNDS` near the top of `game.js`. To hear or change
+one, paste it into the [ZzFX designer](https://killedbyapixel.github.io/ZzFX/)
+as `zzfx(...[the numbers])`.
+
+Browsers keep a page silent until you press a key or tap, so there is no sound
+before your first input.
+
 ## Notes on the physics
 
 Gravity, wind and muzzle speed are the three constants at the top of `game.js`, and they interact more than you would expect. Wind in particular is tuned to about an eighth of gravity at full strength: enough that a long shot needs a correction of roughly fifty pixels, but not enough to make aiming guesswork. An earlier build had it accelerating the shell sideways *harder* than gravity pulled it down, and the game was unplayable — a point-blank shot drifted forty pixels off target.
@@ -108,4 +122,5 @@ Each frame is stepped four times for collision, so a fast shell cannot tunnel th
 
 - [`index.html`](index.html) — page structure, health tracks and the dash
 - [`style.css`](style.css) — layout and the painted-steel theme
-- [`game.js`](game.js) — terrain, ballistics, turns, damage and rendering
+- [`game.js`](game.js) — terrain, ballistics, turns, damage, sound effects and rendering
+- [`zzfx.js`](zzfx.js) — the ZzFX retro sound generator
