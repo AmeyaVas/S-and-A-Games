@@ -77,6 +77,72 @@ const Sound = (() => {
     src.start();
   }
 
+  /* The whoosh of being drawn into a gravity well. It lasts as long as the pull
+     does, so it is built from live oscillators instead of a row in SOUNDS: two
+     detuned saws and some hiss, through one filter that opens as the pull grows
+     and pulses faster. amount is 0 (silent) to 1 (skimming the surface). */
+  let well = null;
+  function buildWell() {
+    const gain = ctx.createGain(), filter = ctx.createBiquadFilter();
+    gain.gain.value = 0;
+    filter.type = 'lowpass';
+    filter.frequency.value = 260;
+    filter.Q.value = 9;
+    filter.connect(gain);
+    gain.connect(out);
+
+    const saws = [-9, 9].map(cents => {
+      const saw = ctx.createOscillator(), level = ctx.createGain();
+      saw.type = 'sawtooth';
+      saw.detune.value = cents;
+      level.gain.value = 0.3;
+      saw.connect(level);
+      level.connect(filter);
+      saw.start();
+      return saw;
+    });
+
+    const hiss = ctx.createBufferSource(), hissLevel = ctx.createGain();
+    hiss.buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = hiss.buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    hiss.loop = true;
+    hissLevel.gain.value = 0.22;
+    hiss.connect(hissLevel);
+    hissLevel.connect(filter);
+    hiss.start();
+
+    // The techno part: a pulse that opens and closes the filter.
+    const pulse = ctx.createOscillator(), depth = ctx.createGain();
+    depth.gain.value = 0;
+    pulse.connect(depth);
+    depth.connect(filter.detune);
+    pulse.start();
+    return { gain, filter, saws, pulse, depth };
+  }
+
+  function whoosh(amount) {
+    if (!ctx || !on || document.hidden || ctx.state !== 'running') amount = 0;
+    if (!well) {
+      if (!amount) return;
+      well = buildWell();
+    }
+    // The pull is weak through most of a well, so lift the low end or only the last
+    // moment before the surface would be heard.
+    amount = Math.sqrt(amount);
+    const t = ctx.currentTime;
+    const glide = (param, to, secs) => param.setTargetAtTime(to, t, secs);
+    // Swells in quickly, trails off a little slower.
+    glide(well.gain.gain, 0.55 * amount, amount ? 0.04 : 0.09);
+    if (!amount) return;
+    glide(well.filter.frequency, 260 * 13 ** amount, 0.05);   // 260 Hz up to 3400
+    for (const saw of well.saws) glide(saw.frequency, 70 * 4 ** amount, 0.06);   // up two octaves
+    glide(well.pulse.frequency, 7 + 9 * amount, 0.05);
+    glide(well.depth.gain, 1100, 0.05);
+  }
+  // The game stops drawing in a hidden tab, so nothing else would end the whoosh.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) whoosh(0); });
+
   // A little off-pitch each time, so a repeated sound does not seem stamped out.
   const vary = () => 0.94 + Math.random() * 0.12;
 
@@ -88,5 +154,5 @@ const Sound = (() => {
     play('cup');
   }
 
-  return { play, vary, toggle, get on() { return on; } };
+  return { play, whoosh, vary, toggle, get on() { return on; } };
 })();

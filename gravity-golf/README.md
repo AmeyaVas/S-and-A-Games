@@ -71,6 +71,9 @@ at the top of the file), and each effect is one row of numbers in `SOUNDS` in
 [`sound.js`](sound.js). To hear or change one, paste it into the
 [ZzFX designer](https://killedbyapixel.github.io/ZzFX/) as `zzfx(...[the numbers])`.
 
+The whoosh of a gravity well is the exception: it follows the pull on the ball
+from moment to moment, so `whoosh` in `sound.js` makes it live.
+
 **Sound on**, under the course, turns it off. The choice is saved in the browser. Browsers keep a
 page silent until you press a key or tap, so there is no sound before your first
 input.

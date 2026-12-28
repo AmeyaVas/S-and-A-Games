@@ -665,7 +665,7 @@ function hideOverlay(){ document.getElementById('overlay').style.display = 'none
 
 // ---------- simulation ----------
 function accelAt(x,y){
-  let ax=0, ay=0;
+  let ax=0, ay=0, tug=0;               // tug: the attraction alone, for the whoosh
   for(const p of HOLES[holeIdx].planets){
     const dx = p.x-x, dy = p.y-y;
     let d2 = dx*dx+dy*dy;
@@ -685,8 +685,9 @@ function accelAt(x,y){
     const t = 1 - q*q*q;
     const f = G * planetMass(p) / d2 / 300 * t*t;
     ax += f*dx/d; ay += f*dy/d;
+    if(f > 0) tug += f;
   }
-  return {ax,ay};
+  return {ax,ay,tug};
 }
 
 // ---------- shared motion ----------
@@ -826,6 +827,14 @@ function sink(){
   } else {
     showOverlay(name, `${strokes} stroke${strokes>1?'s':''} · you're ${totTxt}.`, 'Next hole');
   }
+}
+
+// How strongly a planet or sun is drawing the ball in, 0 to 1. Every body pulls at
+// roughly 1000 px/s² at its surface, whatever its size. Speed counts too, so a ball
+// settling on a planet goes quiet instead of droning until it stops.
+const FULL_PULL = 900, FULL_SPEED = 150;
+function pullFelt(){
+  return Math.min(1, accelAt(ball.x, ball.y).tug/FULL_PULL) * Math.min(1, speed(ball)/FULL_SPEED);
 }
 
 // ---------- confetti ----------
@@ -987,11 +996,13 @@ function frame(now){
   let dt = (now-prev)/1000; prev = now;
   if(dt>0.05) dt = 0.05;
 
-  if(!sunk && !aiming && (ball.captured || !ballAtRest())) stepBall(dt);
+  const moving = !sunk && !aiming && (ball.captured || !ballAtRest());
+  if(moving) stepBall(dt);
   else if(!sunk && !aiming){
     // settle tiny residual drift
     ball.vx *= 0.7; ball.vy *= 0.7;
   }
+  Sound.whoosh(moving && !sunk && !ball.captured ? pullFelt() : 0);
 
   for(const c of confetti){
     c.vy += 380*dt; c.x += c.vx*dt; c.y += c.vy*dt; c.life -= dt*0.5;
