@@ -29,7 +29,7 @@
      move between shots, never below 1 so the wind is never simply static.
      These survive a restart and a reload — you set them for the group, not for
      the round. */
-  const cfg = { windOn: true, windMax: 12, windStep: 4, foe: 'human' };
+  const cfg = { windOn: true, windMax: 12, windStep: 4, foe: 'human', volume: 5 };
   const SPEED      = 0.18;  // muzzle px per step, per unit of power
   const SUBSTEPS   = 4;     // collision accuracy within one animation frame
   const BLAST_R    = 30;    // crater radius
@@ -52,6 +52,78 @@
   let puffs;         // short-lived explosion marks
 
   const held = new Set();
+
+  // ---- sound -----------------------------------------------------------
+
+  /* Every effect is a row of numbers for zzfxSamples (zzfx.js), in its order:
+     volume, randomness, frequency, attack, sustain, release, shape, shape
+     curve, slide, delta slide, pitch jump, jump time, repeat, noise,
+     modulation, bit crush, delay, sustain volume, decay, tremolo, filter.
+     Randomness stays 0 because each sound is made once and kept; play() varies
+     the pitch instead. */
+  const SOUNDS = {
+    tick:  [.12, 0, 520, 0, .006, .014, 1],
+    fire:  [.42, 0, 190, .004, .03, .26, 4, 1.4, -.8, 0, 0, 0, 0, .3, 0, 0, 0, .7, .05, 0, -1800],
+    blast: [.55, 0, 70, .008, .1, .75, 4, 1.2, -.06, 0, 0, 0, 0, .6, 0, .3, 0, .6, .12],
+    clang: [.6, 0, 620, .002, .03, .38, 2, 1.6, -.6, 0, 0, 0, 0, .08, 37, 0, .05, .6, .04],
+    gone:  [.22, 0, 640, .03, .04, .32, 0, 1, -2.4, 0, 0, 0, 0, .05],
+    win:   [.32, 0, 392, .01, .3, .3, 5, 1, 0, 0, 131, .11, 0, 0, 0, 0, .06],
+    lose:  [.32, 0, 294, .01, .32, .34, 5, 1, 0, 0, -55, .16, 0, 0, 0, 0, .06],
+  };
+
+  const audio = { ctx: null, out: null, made: {}, waking: false, lastTick: 0, ending: 0 };
+
+  /* Browsers keep a page silent until the player does something, and phones
+     may silence it again after a call or an app switch, so every press checks.
+     Capture, so it runs before the press itself makes a sound. */
+  function wakeAudio() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx || !cfg.volume) return;
+    if (!audio.ctx) {
+      try { audio.ctx = new Ctx(); } catch (_) { return; }   // no sound device: play on silently
+      audio.out = audio.ctx.createGain();
+      audio.out.connect(audio.ctx.destination);
+      syncVolume();
+    }
+    if (audio.ctx.state === 'running') return;
+    audio.waking = true;
+    const done = () => { audio.waking = false; };
+    audio.ctx.resume().then(done, done);
+  }
+  for (const type of ['keydown', 'pointerup', 'click']) addEventListener(type, wakeAudio, true);
+
+  // Squared, because loudness is heard that way: halfway sounds like half.
+  function syncVolume() {
+    if (audio.out) audio.out.gain.value = (cfg.volume / 10) ** 2;
+  }
+
+  function play(name, rate = 1) {
+    const ctx = audio.ctx;
+    // A sound started while paused waits, and would go off late with the rest.
+    if (!ctx || !cfg.volume || (ctx.state !== 'running' && !audio.waking)) return;
+    if (!audio.made[name]) {
+      const samples = zzfxSamples(...SOUNDS[name]);
+      audio.made[name] = ctx.createBuffer(1, samples.length, 44100);
+      audio.made[name].getChannelData(0).set(samples);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = audio.made[name];
+    src.playbackRate.value = rate;
+    src.connect(audio.out);
+    src.start();
+  }
+
+  // A little off-pitch each time, so repeated shots do not sound stamped out.
+  const vary = () => 0.94 + Math.random() * 0.12;
+
+  /* Clicks while the barrel or the power moves, higher as the number climbs.
+     Spaced by the clock, not by frames, so a fast screen does not buzz. */
+  function tickAim(level) {
+    const now = performance.now();
+    if (now - audio.lastTick < 70) return;
+    audio.lastTick = now;
+    play('tick', 0.8 + level * 0.6);
+  }
 
   // ---- terrain ---------------------------------------------------------
 
@@ -104,6 +176,7 @@
   // ---- setup -----------------------------------------------------------
 
   function reset() {
+    clearTimeout(audio.ending);
     makeGround();
     tanks = [
       { x: 90,     hp: 100, angle: 45,  power: 55, colour: '#e0683c', name: 'Player 1' },
@@ -169,6 +242,7 @@
       trail: [],
     };
     phase = 'fly';
+    play('fire', vary());
     syncHud();
   }
 
@@ -189,7 +263,7 @@
 
       // A shell that leaves the sides is simply gone. Leaving the top is
       // fine — high lobs are a legitimate way over the ridge.
-      if (shell.x < -40 || shell.x > W + 40) { endTurn(); return; }
+      if (shell.x < -40 || shell.x > W + 40) { play('gone'); endTurn(); return; }
 
       for (const t of tanks) {
         if (Math.hypot(shell.x - t.x, shell.y - (t.y - 10)) < DIRECT_R) {
@@ -225,6 +299,9 @@
 
     for (const t of tanks) t.y = groundAt(t.x);
 
+    play('blast', vary());
+    if (direct) play('clang', vary());
+
     puffs.push({ x, y, r: 4, life: 18 });
     shake = 9;
     shell = null;
@@ -251,6 +328,12 @@
   }
 
   function showOver(winner) {
+    // Let the last explosion die down first. Losing to the computer, or a
+    // draw, gets the falling tune.
+    const won = winner && !(cfg.foe !== 'human' && winner === tanks[1]);
+    clearTimeout(audio.ending);
+    audio.ending = setTimeout(() => play(won ? 'win' : 'lose'), 600);
+
     const o = document.getElementById('overlay');
     document.getElementById('overlayTitle').textContent =
       winner ? winner.name + ' wins' : 'Both destroyed';
@@ -314,6 +397,7 @@
   const maxRange = document.getElementById('setWindMax');
   const stepRange = document.getElementById('setWindStep');
   const foeSelect = document.getElementById('setFoe');
+  const volRange = document.getElementById('setVolume');
 
   const settingsOpen = () => !panel.hidden;
 
@@ -324,7 +408,9 @@
        game, and Space on a focused checkbox silently flips it — so a player
        reaching for the key they have been pressing all match would turn the
        wind off without meaning to. On Done it just closes the panel. */
-    document.getElementById('closeSettings').focus();
+    // Without scrolling to it, so a short screen still opens at the top.
+    document.getElementById('closeSettings').focus({ preventScroll: true });
+    panel.scrollTop = 0;
   }
 
   function closeSettings() {
@@ -335,6 +421,7 @@
   /* Grey the sliders out when wind is off. They keep their values — turning
      wind back on should restore what you had, not a default. */
   function syncPanel() {
+    document.getElementById('outVolume').textContent = cfg.volume || 'off';
     document.getElementById('outWindMax').textContent = cfg.windMax;
     document.getElementById('outWindStep').textContent = cfg.windStep;
     maxRange.disabled = stepRange.disabled = !cfg.windOn;
@@ -356,6 +443,12 @@
     // route the value arrives by.
     cfg.windStep = Math.max(1, Number(stepRange.value)); syncPanel(); applyCfg();
   });
+
+  volRange.addEventListener('input', () => {
+    cfg.volume = Number(volRange.value); syncPanel(); wakeAudio(); syncVolume();
+  });
+  // Letting go of the slider fires a sample shot, to judge the level by.
+  volRange.addEventListener('change', () => play('fire'));
 
   /* Switching opponent takes effect at once, mid-match included: if it is
      player 2's turn the computer simply picks the controls up. */
@@ -384,6 +477,7 @@
     if (typeof d.windOn === 'boolean') cfg.windOn = d.windOn;
     if (fits(d.windMax, maxRange)) cfg.windMax = d.windMax;
     if (fits(d.windStep, stepRange)) cfg.windStep = d.windStep;
+    if (fits(d.volume, volRange)) cfg.volume = d.volume;
     if ([...foeSelect.options].some(o => o.value === d.foe)) cfg.foe = d.foe;
   }
 
@@ -392,6 +486,7 @@
   maxRange.value = cfg.windMax;
   stepRange.value = cfg.windStep;
   foeSelect.value = cfg.foe;
+  volRange.value = cfg.volume;
   syncPanel();
 
   // Every control in the panel is a setting, so one listener saves them all.
@@ -652,7 +747,10 @@
   // ---- loop ------------------------------------------------------------
 
   function frame() {
+    const t = tanks[turn], angle = t.angle, power = t.power;
     readAim();
+    if (t.power !== power) tickAim(t.power / POWER_MAX);
+    else if (t.angle !== angle) tickAim(Math.sin(t.angle * Math.PI / 180));
     if (phase === 'fly' && shell) stepShell();
     if (phase === 'aim') syncHud();
     draw();
