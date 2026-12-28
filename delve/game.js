@@ -410,6 +410,7 @@
 
   function finishTutorial(){
     save.tutorialDone = true; persist();
+    Sound.play('clear');
     setMode('tutorialDone');
   }
 
@@ -436,8 +437,9 @@
     if(run.depth + 1 >= DEPTHS){
       const best = save.best[run.diff];
       if(!best || run.time < best){ save.best[run.diff] = run.time; run.newBest = true; }
-      persist(); setMode('won'); return;
+      persist(); Sound.play('win'); setMode('won'); return;
     }
+    Sound.play('clear');
     // Relics stack up to RELIC_CAP copies; a maxed one is never offered again.
     const pool = Object.keys(RELICS).filter(k => (run.relics[k] || 0) < RELIC_CAP), choice = [];
     while(choice.length < Math.min(3, pool.length)){ const k = pick(pool, run.rng); if(!choice.includes(k)) choice.push(k); }
@@ -449,6 +451,7 @@
   function chooseRelic(n){
     if(mode !== 'relic' || !run.offer[n]) return;
     const k = run.offer[n];
+    Sound.play('relic');
     run.relics[k] = (run.relics[k] || 0) + 1;
     if(k === 'hide'){ run.maxHp += 25; run.hp += 25; }
     enterDepth(run.depth + 1);
@@ -466,12 +469,14 @@
       // Back to the last sign passed, healed, with a moment of safety.
       const [x, y] = run.respawn || [lvl.start[0] - 6, lvl.start[1] - 22];
       burst(player.x + 6, player.y + 11, '#5fe3f0', 14, 0.9);
+      Sound.play('die');
       Object.assign(player, { x, y, vx: 0, vy: 0, inv: 1.5, onLift: null, dash: 0, knock: 0 });
       run.hp = run.maxHp; hostile = [];
       showToast(why + ' — try again');
       return;
     }
     run.hp = 0; run.cause = why;
+    Sound.play('die');
     burst(player.x + 6, player.y + 11, '#5fe3f0', 18, 1.3);
     save.kills += run.kills - (run.savedKills || 0); run.savedKills = run.kills; persist();
     player.dead = true;
@@ -540,6 +545,7 @@
     if(mode !== 'play' || player.inv > 0 || player.dash > 0 || admin.god) return false;
     if(player.aegis > 0){
       player.aegis--; player.inv = 0.6;
+      Sound.play('block', Sound.vary());
       burst(player.x + 6, player.y + 11, POWERS.aegis.color, 10, 0.6);
       floatText(player.x + 6, player.y - 6, player.aegis ? 'Aegis -1' : 'Aegis broke', POWERS.aegis.color);
       return true;
@@ -548,7 +554,7 @@
     run.hp -= n; player.inv = 0.9; hurtFlash = 0.35; cam.shake = Math.max(cam.shake, 6);
     player.vx = (player.x + 6 < fromX ? -1 : 1) * 260; player.vy = Math.min(player.vy, -300); player.cut = true;
     floatText(player.x + 6, player.y - 6, '-' + Math.round(n), '#ff7a5c');
-    if(run.hp <= 0) die(why || 'Overwhelmed');
+    if(run.hp <= 0) die(why || 'Overwhelmed'); else Sound.play('hurt', Sound.vary());
     return true;
   }
 
@@ -574,6 +580,7 @@
 
     // Blink: a short dash that passes through enemies.
     if(pressed.has('dash') && p.blink > 0 && p.dash <= 0){
+      Sound.play('blink');
       p.blink--; p.dash = DASH_T; p.dashDir = want || (aimX > p.x + 6 ? 1 : -1);
       burst(p.x + 6, p.y + 11, POWERS.blink.color, 8, 0.4);
       if(!p.blink) showToast('Blink spent');
@@ -595,8 +602,9 @@
     const jumpHeld = keys.has('jump');
     if(p.buffer > 0 && p.coyote > 0){
       p.vy = -JUMP_V; p.buffer = 0; p.coyote = 0; p.ground = false; p.onLift = null; p.cut = false; p.jumpT = 0;
-      dust(p.x + 6, p.y + p.h, 5);
+      dust(p.x + 6, p.y + p.h, 5); Sound.play('jump', Sound.vary());
     } else if(pressed.has('jump') && !p.ground && timed('feather') && !p.doubleUsed){
+      Sound.play('flutter');
       p.vy = -DOUBLE_V; p.doubleUsed = true; p.cut = false; p.buffer = 0; p.jumpT = 0;
       burst(p.x + 6, p.y + p.h, POWERS.feather.color, 6, 0.4);
     }
@@ -630,6 +638,7 @@
       if(s && safe && p.x > s.x * T){ run.checkpoint++; run.respawn = [p.x, p.y]; }
     }
     if(landed === PAD){
+      Sound.play('pad');
       p.vy = -PAD_V; p.ground = false; p.padLaunch = true; p.cut = true;
       burst(p.x + 6, p.y + p.h, '#5ff0b0', 10, 0.5);
     }
@@ -651,6 +660,7 @@
     // Beacons: one full heal each.
     for(const bc of lvl.beacons) if(!bc.lit && Math.abs(bc.x - (p.x + 6)) < 18 && Math.abs(bc.y - (p.y + p.h)) < 26){
       bc.lit = true; run.hp = run.maxHp;
+      Sound.play('beacon');
       flashes.push({ x: bc.x, y: bc.y - 14, r: 260, life: 0.8, max: 0.8, color: '120,240,170' });
       burst(bc.x, bc.y - 14, '#8fdc6a', 20, 0.9);
       showToast('Beacon lit — fully healed');
@@ -661,6 +671,7 @@
     if((mouse.down || keys.has('fire')) && p.fireCd <= 0 && p.dash <= 0){
       const rate = (1 + 0.2 * (run.relics.hands || 0)) * (timed('overclock') ? 2 : 1);
       p.fireCd = FIRE_GAP / rate;
+      Sound.play('shot', Sound.vary());
       const ox = p.x + 6, oy = p.y + 9, a = Math.atan2(aimY - oy, aimX - ox);
       const dmg = SHOT_DMG * (1 + 0.3 * (run.relics.flint || 0));
       const n = shotCount(), spread = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * 0.16);
@@ -722,7 +733,7 @@
     if(f.type === 'W' && f.state === 'dormant') wakeWarden(f);
     if(f.type === 'B' && f.state === 'hang') f.state = 'swoop';
     if(f.type !== 'W' && f.type !== 'N' && f.type !== 'S') f.vx += Math.sign(push) * (f.type === 'R' ? 20 : 60);
-    if(f.hp <= 0) killFoe(f);
+    if(f.hp <= 0) killFoe(f); else Sound.play('hit', Sound.vary());
   }
 
   function killFoe(f, silent){
@@ -732,6 +743,8 @@
     if(f.parent) f.parent.children--;
     if(silent) return;
     run.kills++;
+    // Bigger creatures burst lower; the Warden has a collapse of its own.
+    if(f.type === 'W') Sound.play('fall'); else Sound.play('kill', Sound.vary() * clamp(1.5 - f.w / 40, 0.75, 1.1));
     const n = f.type === 'W' ? 46 : Math.round(7 + (f.w + f.h) / 6);
     for(let i = 0; i < n; i++){
       const a = rand(0, Math.PI * 2), sp = rand(80, f.type === 'W' ? 520 : 300), pts = [];
@@ -810,6 +823,7 @@
           f.cd -= dt;
           if(f.cd <= 0 && dist < 420 && LOS(cx, cy, pcx, pcy)){
             f.cd = 2.2 - 0.15 * run.depth;
+            Sound.play('acid', Sound.vary());
             const g = 900, tt = clamp(dist / 320, 0.55, 1.3);
             const sx = cx + f.nx * 8, sy = cy + f.ny * 8;
             hostile.push({ kind: 'acid', x: sx, y: sy, vx: (pcx - sx) / tt, vy: (pcy - sy - 0.5 * g * tt * tt) / tt, g, r: 5,
@@ -821,7 +835,7 @@
         case 'R': {
           if(f.state === 'idle'){
             walker(f, dt, 40);
-            if(Math.abs(dy) < 44 && Math.abs(dx) < 320 && LOS(cx, cy, pcx, pcy)){ f.state = 'wind'; f.t = 0; f.dir = Math.sign(dx) || 1; }
+            if(Math.abs(dy) < 44 && Math.abs(dx) < 320 && LOS(cx, cy, pcx, pcy)){ Sound.play('snort', Sound.vary()); f.state = 'wind'; f.t = 0; f.dir = Math.sign(dx) || 1; }
           } else if(f.state === 'wind'){
             walker(f, dt, 0, false);
             if(f.t > 0.45){ f.state = 'charge'; f.t = 0; }
@@ -861,6 +875,7 @@
 
   function wakeWarden(f){
     f.state = 'hover'; f.t = 0; f.cd = 1.2;
+    Sound.play('roar');
     showToast('The Warden wakes'); cam.shake = 10;
   }
 
@@ -868,10 +883,10 @@
     const A = lvl.arena, cx = f.x + f.w / 2, cy = f.y + f.h / 2;
     if(f.state === 'dormant'){ if(pcx > A.x0 && pcx < A.x1 && pcy > A.y0 && pcy < A.y1) wakeWarden(f); return; }
     const phase = f.hp < f.maxHp / 3 ? 3 : f.hp < f.maxHp * 2 / 3 ? 2 : 1;
-    if(phase !== f.phase){ f.phase = phase; cam.shake = 14; burst(cx, cy, '#ff6a3a', 24, 0.8);
+    if(phase !== f.phase){ Sound.play('roar', 1 + 0.1 * phase); f.phase = phase; cam.shake = 14; burst(cx, cy, '#ff6a3a', 24, 0.8);
       flashes.push({ x: cx, y: cy, r: 300, life: 0.6, max: 0.6, color: '255,110,60' });
       showToast(phase === 2 ? 'The Warden calls the swarm' : 'The Warden is enraged'); }
-    const orbs = (n, sp, spread) => { const a0 = Math.atan2(pcy - cy, pcx - cx);
+    const orbs = (n, sp, spread) => { Sound.play('orbs', Sound.vary()); const a0 = Math.atan2(pcy - cy, pcx - cx);
       for(let i = 0; i < n; i++){ const a = a0 + (n > 1 ? (i / (n - 1) - 0.5) * spread : 0);
         hostile.push({ kind: 'orb', x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: 6, dmg: 11, life: 5, color: '#ff8a4a' }); } };
     if(f.state === 'hover'){
@@ -897,7 +912,7 @@
       if(f.t > 0.5){ f.state = 'dive'; f.t = 0; f.x = clamp(pcx - f.w / 2, A.x0 + T, A.x1 - f.w - T); }
     } else if(f.state === 'dive'){
       f.y += 900 * dt;
-      if(f.y + f.h >= A.y1){ f.y = A.y1 - f.h; f.state = 'rest'; f.t = 0; cam.shake = 16;
+      if(f.y + f.h >= A.y1){ f.y = A.y1 - f.h; f.state = 'rest'; f.t = 0; cam.shake = 16; Sound.play('slam');
         for(let i = 0; i < 14; i++){ const a = Math.PI + i / 13 * Math.PI;
           hostile.push({ kind: 'orb', x: f.x + f.w / 2, y: f.y + f.h - 8, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, r: 6, dmg: 11, life: 4, color: '#ff8a4a' }); }
         dust(f.x + f.w / 2, f.y + f.h, 20); }
@@ -918,7 +933,7 @@
         else if(!d.rest){ d.vy += 200 * dt; }
         d.vx *= 1 - 2.5 * dt; d.vy *= 1 - 2.5 * dt;
         if(!d.rest || dist < 240){ d.x += d.vx * dt; d.y += d.vy * dt; if(solidPx(d.x, d.y)){ d.x -= d.vx * dt; d.y -= d.vy * dt; d.vx = 0; d.vy = 0; } }
-        if(dist < 16){ heal(12 * (1 + 0.6 * (run.relics.ember || 0))); burst(d.x, d.y, '#7cf0a0', 8, 0.4); drops.splice(i, 1); continue; }
+        if(dist < 16){ Sound.play('heal', Sound.vary()); heal(12 * (1 + 0.6 * (run.relics.ember || 0))); burst(d.x, d.y, '#7cf0a0', 8, 0.4); drops.splice(i, 1); continue; }
       } else if(dist < 18){ grant(d.type); drops.splice(i, 1); continue; }
       if(d.life && d.t > d.life) drops.splice(i, 1);
     }
@@ -926,6 +941,7 @@
 
   function grant(k){
     const P = POWERS[k], dur = 1 + 0.4 * (run.relics.candle || 0);
+    Sound.play('crystal');
     burst(player.x + 6, player.y + 11, P.color, 14, 0.6);
     flashes.push({ x: player.x + 6, y: player.y + 11, r: 160, life: 0.4, max: 0.4, color: '255,255,255' });
     // A crystal you already hold stacks onto what you have.
@@ -1444,6 +1460,7 @@
   const chip = (k, v) => `<span class="chip" style="--c:${POWERS[k].color}" title="${POWERS[k].what}">${POWERS[k].name}${v ? '<b>' + v + '</b>' : ''}</span>`;
 
   // ---------------------------------------------------------------- overlays
+  const soundButton = () => `<button class="quiet" data-act="sound">${Sound.on ? 'Sound on' : 'Sound off'}</button>`;
   function setMode(m){
     if(m !== 'play' && m !== mode) menuAt = performance.now();
     mode = m; mouse.down = false; pressed.clear();
@@ -1458,14 +1475,14 @@
     if(m === 'play'){ overlay.hidden = true; overlay.innerHTML = ''; canvas.focus && canvas.focus(); return; }
     if(m === 'title') html = `<h2>Delve</h2>
       <p>Five cave depths, one life. Follow the glow-moss down, light beacons to heal, take a relic at the bottom of every depth, and break the Warden at the end.</p>
-      ${keysHelp}${diffs}${records}<div class="row"><button data-act="begin">Begin descent</button><button class="quiet" data-act="tutorial">Tutorial</button>${adminOn ? '<button class="quiet" data-act="admin">Admin</button>' : ''}</div>`;
+      ${keysHelp}${diffs}${records}<div class="row"><button data-act="begin">Begin descent</button><button class="quiet" data-act="tutorial">Tutorial</button>${soundButton()}${adminOn ? '<button class="quiet" data-act="admin">Admin</button>' : ''}</div>`;
     else if(m === 'relic') html = `<h2>Depth ${run.depth + 1} cleared</h2><p>Take one relic for the rest of this run.</p>
       <div class="relics">${run.offer.map((k, i) => `<button class="card" data-relic="${i}"><kbd>${i + 1}</kbd><span class="name">${RELICS[k].name}</span><span class="what">${RELICS[k].what}</span>${run.relics[k] ? `<span class="owned">You have ×${run.relics[k]} of ${RELIC_CAP}</span>` : ''}</button>`).join('')}</div>`;
     else if(m === 'pause' && run.tutorial) html = `<h2>Delve</h2><p class="paused">Paused</p><p>Tutorial</p>
-      <div class="row"><button data-act="resume">Resume</button><button class="quiet" data-act="skip">Skip tutorial</button>${adminOn ? '<button class="quiet" data-act="admin">Admin</button>' : ''}</div>`;
+      <div class="row"><button data-act="resume">Resume</button><button class="quiet" data-act="skip">Skip tutorial</button>${soundButton()}${adminOn ? '<button class="quiet" data-act="admin">Admin</button>' : ''}</div>`;
     else if(m === 'pause') html = `<h2>Delve</h2><p class="paused">Paused</p><p>${DIFFS[run.diff].name} &nbsp; Depth <b>${run.depth + 1}</b> &nbsp; HP <b>${Math.ceil(run.hp)}</b> &nbsp; Time <b>${fmtTime(run.time)}</b></p>
       ${Object.keys(run.relics).length ? `<div class="held">${Object.entries(run.relics).map(([k, n]) => `<span class="chip relic">${RELICS[k].name}${n > 1 ? '<b>×' + n + '</b>' : ''} — ${RELICS[k].what}</span>`).join('')}</div>` : '<p>No relics yet.</p>'}
-      <div class="row"><button data-act="resume">Resume</button><button class="quiet" data-act="abandon">Abandon run</button>${adminOn ? '<button class="quiet" data-act="admin">Admin</button>' : ''}</div>`;
+      <div class="row"><button data-act="resume">Resume</button><button class="quiet" data-act="abandon">Abandon run</button>${soundButton()}${adminOn ? '<button class="quiet" data-act="admin">Admin</button>' : ''}</div>`;
     else if(m === 'tutorialDone') html = `<h2 class="good">Ready</h2><p>That's everything. A real run is five depths and one life: no checkpoints, fresh rolls every time, and a relic at the bottom of each depth.</p>
       ${diffs}<div class="row"><button data-act="start">Begin descent</button></div>`;
     else if(m === 'dead') html = `<h2 class="bad">Run over</h2><p>${run.cause || 'The cave keeps you'} on depth <b>${run.depth + 1}</b> after <b>${fmtTime(run.time)}</b>, with <b>${run.kills}</b> kills.</p>
@@ -1507,6 +1524,7 @@
       return;
     }
     if(b.dataset.act === 'admin'){ toggleAdmin(); return; }
+    if(b.dataset.act === 'sound'){ Sound.toggle(); b.textContent = Sound.on ? 'Sound on' : 'Sound off'; return; }
     if(b.dataset.act || b.dataset.relic) goFullscreen();
     if(b.dataset.relic) chooseRelic(+b.dataset.relic);
     const a = b.dataset.act;

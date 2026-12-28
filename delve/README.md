@@ -141,9 +141,24 @@ The depth maps in `levels.js` carry variant markers, rolled from the run's seed 
 
 Every depth was checked with every variant at its worst — all `L` as lava, every wall both ways — so a run can always be finished. Add `?seed=1234` to the URL to replay a particular set of rolls.
 
+## Sound
+
+Every effect is generated in the browser when it is first needed, so there are
+no audio files. The generator, [`zzfx.js`](zzfx.js), is a trimmed copy of
+[ZzFX](https://github.com/KilledByAPixel/ZzFX) by Frank Force (MIT licence, kept
+at the top of the file), and each effect is one row of numbers in `SOUNDS` in
+[`sound.js`](sound.js). To hear or change one, paste it into the
+[ZzFX designer](https://killedbyapixel.github.io/ZzFX/) as `zzfx(...[the numbers])`.
+
+**Sound on**, on the title and pause screens, turns it off. The choice is saved in the browser. Browsers keep a
+page silent until you press a key or tap, so there is no sound before your first
+input.
+
 ## Files
 
 - [`index.html`](index.html) — the canvas, HUD and overlays
 - [`style.css`](style.css) — layout and the wet-stone theme
 - [`levels.js`](levels.js) — the five depth maps as row strings, with a legend
+- [`sound.js`](sound.js) — the sound effects
+- [`zzfx.js`](zzfx.js) — the ZzFX retro sound generator
 - [`game.js`](game.js) — input, physics, variant rolling, the run, enemies, powerups, lighting and rendering
