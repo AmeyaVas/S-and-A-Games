@@ -452,13 +452,51 @@ GitHub directly rather than inferring from your own pruned refs. If the tree is
 *not* clean, something was left unstaged in step 3; say so rather than letting the
 user believe everything shipped.
 
-## 7. Report
+## 7. Update the status page
+
+The user keeps a private artifact titled **S-&-A status** that lists this repo's
+branches, open PRs and recent merges. It shows a stored snapshot, so the merge you
+just made is missing from it until you write a new one.
+
+The snapshot is the `meta/repo` document in the artifact's database. Change it with
+the artifact database tools (`db_get`, `db_write`). Do not republish the page, and
+leave its other documents alone: the TODOs section reads `TODOS.md` by itself.
+
+1. Find the artifact's slug by its title with `list_artifacts`. The slug stays out of
+   this file because the repo is public.
+2. Read the current state from GitHub now, after cleanup: branches, open PRs, and
+   merged PRs. Do not work it out from the old snapshot plus this merge, since other
+   work may have landed in between.
+3. `db_get` `meta/repo`, and note its `version`.
+4. `db_write` one `set` op on `meta/repo`, with that version as `ifVersion`. `set`
+   replaces the whole document, so send every field, including any the old document
+   has that are not listed here:
+
+   | Field | Value |
+   |---|---|
+   | `checked` | the time you read GitHub, UTC, `2026-12-28T03:28:30Z` form |
+   | `defaultBranch` | `main` |
+   | `branches` | `{name, state, note}` each; `state` is `default`, `open-pr`, or `hanging` for a branch with no open PR |
+   | `openPRs` | `{n, title, at}` each, `at` being when it was opened |
+   | `recent` | `{n, title, at}` for the last few merged PRs, oldest first, `at` being when it merged |
+
+   If the version is refused, something else wrote first: read again and retry once.
+5. `db_get` it again and check that this PR is in `recent` and that the branch is gone
+   from `branches`. If the merge is only queued or the branch could not be deleted, the
+   snapshot should say that instead.
+
+This step never holds up or undoes the merge. If the database tools are missing, the
+artifact cannot be found, or the write fails, carry on and give the reason in the
+report.
+
+## 8. Report
 
 ```
 Merged: <PR title> (<squash|merge>)
 PR:     https://github.com/<owner>/<repo>/pull/<n>
 Commit: <resulting commit, short sha>
 Branch: <name> deleted, now on <base> at <short sha>
+Status: page updated | page not updated - <reason>
 ```
 
 Name the strategy on the first line. It is one word, it is not recoverable from the
