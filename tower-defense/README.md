@@ -33,8 +33,23 @@ That's it — the game runs entirely client-side.
 | Mage Tower | 150g | Long range, high damage, slow fire rate |
 | Gold Mine | 80g | No attack — passively generates 5g every 3s |
 
+## Sound
+
+Every effect is generated in the browser when it is first needed, so there are
+no audio files. The generator, [`zzfx.js`](zzfx.js), is a trimmed copy of
+[ZzFX](https://github.com/KilledByAPixel/ZzFX) by Frank Force (MIT licence, kept
+at the top of the file), and each effect is one row of numbers in `SOUNDS` in
+[`sound.js`](sound.js). To hear or change one, paste it into the
+[ZzFX designer](https://killedbyapixel.github.io/ZzFX/) as `zzfx(...[the numbers])`.
+
+**Sound**, in the sidebar, turns it off. The choice is saved in the browser. Browsers keep a
+page silent until you press a key or tap, so there is no sound before your first
+input.
+
 ## Files
 
 - [`index.html`](index.html) — page structure and sidebar UI
 - [`style.css`](style.css) — layout and styling
 - [`game.js`](game.js) — game loop, map, towers, enemies, waves, and rendering
+- [`sound.js`](sound.js) — the sound effects
+- [`zzfx.js`](zzfx.js) — the ZzFX retro sound generator

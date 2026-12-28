@@ -322,6 +322,7 @@
 
     hit(enemies, damageNumbers) {
       if (this.splash > 0) {
+        Sound.play('blast', Sound.vary());
         for (const e of enemies) {
           if (e.dead) continue;
           if (Math.hypot(e.x - this.impactX, e.y - this.impactY) <= this.splash) {
@@ -383,6 +384,7 @@
       }
       if (this.target && this.cooldown <= 0) {
         this.cooldown = this.fireRate;
+        Sound.play(this.type.id, Sound.vary());
         projectiles.push(new Projectile(this.x, this.y, this.target, this.damage, this.type.splash, this.type.projectileColor));
       }
     }
@@ -680,6 +682,7 @@
         if (tower.levels[stat] >= UPGRADE_MAX_LEVEL || state.gold < cost) return;
         state.gold -= cost;
         tower.levels[stat]++;
+        Sound.play('upgrade', 1 + 0.12 * (tower.levels[stat] - 1));
         updateStats();
       });
     }
@@ -731,13 +734,13 @@
     }
 
     const type = TOWER_TYPES.find(t => t.id === state.selectedTowerId);
-    if (isPathCell(col, row)) return;
-    if (state.gold < type.cost) return;
+    if (isPathCell(col, row) || state.gold < type.cost) { Sound.play('deny'); return; }
 
     const tower = new Tower(type, col, row);
     state.towers.push(tower);
     state.towerGrid[row][col] = tower;
     state.gold -= type.cost;
+    Sound.play('build', Sound.vary());
     updateStats();
   });
 
@@ -747,10 +750,19 @@
     state.phase = 'wave';
     state.spawnedThisWave = 0;
     state.spawnTimer = 0;
+    Sound.play(isBossWave(state.wave) ? 'bosswave' : 'wave');
     updateStats();
   });
 
   restartBtn.addEventListener('click', resetGame);
+
+  const soundBtn = document.getElementById('sound-btn');
+  function syncSound() {
+    soundBtn.textContent = Sound.on ? 'On' : 'Off';
+    soundBtn.setAttribute('aria-pressed', Sound.on);
+  }
+  soundBtn.addEventListener('click', () => { Sound.toggle(); syncSound(); });
+  syncSound();
 
   function resetGame() {
     state.gold = START_GOLD;
@@ -772,8 +784,21 @@
   }
 
   function showOverlay(message) {
+    Sound.play(state.phase === 'win' ? 'win' : 'lose');
     overlayMessageEl.textContent = message;
     overlayEl.classList.remove('hidden');
+  }
+
+  // Every defeated enemy pays out once, wherever in the frame it fell.
+  function collectRewards() {
+    for (const enemy of state.enemies) {
+      if (enemy.dead && !enemy.rewarded) {
+        enemy.rewarded = true;
+        state.gold += enemy.reward;
+        if (enemy.isBoss) Sound.play('boss');
+        else Sound.play('kill', Sound.vary());
+      }
+    }
   }
 
   // ---------- Update ----------
@@ -793,15 +818,11 @@
         enemy.update(dt);
         if (enemy.reachedBase && !admin.god) {
           state.lives--;
+          Sound.play('leak');
         }
       }
 
-      for (const enemy of state.enemies) {
-        if (enemy.dead && !enemy.rewarded) {
-          enemy.rewarded = true;
-          state.gold += enemy.reward;
-        }
-      }
+      collectRewards();
 
       state.enemies = state.enemies.filter(e => !e.dead && !e.reachedBase);
 
@@ -815,6 +836,7 @@
           showOverlay('Victory! The Kingdom is Saved!');
         } else {
           state.phase = 'idle';
+          Sound.play('clear');
         }
       }
       updateStats();
@@ -827,6 +849,7 @@
           tower.incomeTimer += tower.type.incomeInterval;
           const amount = tower.income;
           state.gold += amount;
+          Sound.play('coin');
           state.goldPopups.push(new GoldPopup(tower.x, tower.y - 20, amount));
           updateStats();
         }
@@ -851,12 +874,7 @@
     state.goldPopups = state.goldPopups.filter(gp => gp.life > 0);
 
     // Re-check deaths/rewards caused by projectile hits this frame
-    for (const enemy of state.enemies) {
-      if (enemy.dead && !enemy.rewarded) {
-        enemy.rewarded = true;
-        state.gold += enemy.reward;
-      }
-    }
+    collectRewards();
   }
 
   // ---------- Draw ----------
