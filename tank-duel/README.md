@@ -56,7 +56,7 @@ Under **Settings → Opponent**, set **Player 2** to *Computer · easy*, *normal
 or *hard*. It plays the right-hand tank, so you always go first. On its turn
 the dash reads "Computer is aiming", your keys and buttons do nothing, and you
 watch its barrel and power sweep into place before it fires. Switching takes
-effect at once, mid-match included, and lasts until you reload the page.
+effect at once, mid-match included, and is remembered for next time.
 
 The computer can work out a perfect shot, so its skill is in the mistakes it
 makes on purpose, and those are modelled on a person's. Its first shot is a
@@ -80,9 +80,10 @@ The numbers are `CPU_LEVELS` near the middle of `game.js`.
 ## Settings
 
 **Settings**, beside the wind reading at the top, opens a panel with the
-opponent picker above and three wind controls below. Changes take effect straight away and survive <kbd>R</kbd>, so you set
-them once for the group rather than once per round. They are not saved between
-visits — reloading the page returns to the defaults below.
+opponent picker above and three wind controls below. Changes take effect
+straight away and survive <kbd>R</kbd>, so you set them once for the group
+rather than once per round. They are also saved in the browser, so the next
+visit starts with whatever you last picked.
 
 | Setting | Default | What it does |
 |---|---|---|
