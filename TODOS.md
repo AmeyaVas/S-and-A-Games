@@ -14,8 +14,8 @@ request that ships it.
 
 ## Pentakeover
 
-- [ ] Add sound once the game has been reworked. The other four games have it:
-      ZzFX, copied into the game's own folder, with no audio files.
+- [ ] Add sound once the game has been reworked. The other games mix short
+      recordings with ZzFX, each in its own folder (Tank Duel is ZzFX only).
 
 ## Tank Duel
 
