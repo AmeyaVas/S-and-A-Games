@@ -64,11 +64,18 @@ npx serve .        # or any static file server
 
 ## Sound
 
-Every effect is generated in the browser when it is first needed, so there are
-no audio files. The generator, [`zzfx.js`](zzfx.js), is a trimmed copy of
+Most effects are short recordings in [`sounds/`](sounds/), with their volumes in
+`CLIPS` in [`sound.js`](sound.js). To change one, replace its MP3 with another of
+the same name. They come from the
+[game-sound-effects](https://www.npmjs.com/package/game-sound-effects) collection,
+which lists its sounds as CC0 (free to use, no credit needed). They are by
+[Kenney](https://kenney.nl) and authors on [OpenGameArt](https://opengameart.org)
+and [Freesound](https://freesound.org), trimmed and in places combined here.
+
+The rest are generated in the browser by [`zzfx.js`](zzfx.js), a trimmed copy of
 [ZzFX](https://github.com/KilledByAPixel/ZzFX) by Frank Force (MIT licence, kept
-at the top of the file), and each effect is one row of numbers in `SOUNDS` in
-[`sound.js`](sound.js). To hear or change one, paste it into the
+at the top of the file). Each is one row of numbers in `SOUNDS` in `sound.js`. To
+hear or change one, paste it into the
 [ZzFX designer](https://killedbyapixel.github.io/ZzFX/) as `zzfx(...[the numbers])`.
 
 The whoosh of a gravity well is the exception: it follows the pull on the ball

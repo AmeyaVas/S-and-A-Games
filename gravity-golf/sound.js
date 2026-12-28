@@ -1,11 +1,12 @@
 /* Gravity Golf's sound effects.
 
-   Each row in SOUNDS is a list of numbers for zzfxSamples (zzfx.js), in its
-   order: volume, randomness, frequency, attack, sustain, release, shape, shape
-   curve, slide, delta slide, pitch jump, jump time, repeat, noise, modulation,
-   bit crush, delay, sustain volume, decay, tremolo, filter. Randomness stays 0
-   because each sound is made once and kept; the game varies the pitch when it
-   plays one instead. */
+   Most are short recordings, listed in CLIPS and kept in sounds/. The rest are
+   made by code: each row in SOUNDS is a list of numbers for zzfxSamples
+   (zzfx.js), in its order: volume, randomness, frequency, attack, sustain,
+   release, shape, shape curve, slide, delta slide, pitch jump, jump time, repeat,
+   noise, modulation, bit crush, delay, sustain volume, decay, tremolo, filter.
+   Randomness stays 0 because each sound is made once and kept; the game varies
+   the pitch when it plays one instead. */
 
 'use strict';
 
@@ -14,14 +15,19 @@ const Sound = (() => {
   const LEVEL = 0.25;
 
   const SOUNDS = {
-    putt:   [.5, 0, 240, .001, .012, .09, 0, 1.3, -3],
-    bounce: [.45, 0, 170, .001, .02, .16, 0, 1.2, -.7],
-    wall:   [.3, 0, 330, .001, .01, .09, 1, 1, -1.2],
-    burn:   [.5, 0, 120, .01, .08, .5, 4, 1.3, -.1, 0, 0, 0, 0, .4, 0, 0, 0, .6, .1, 0, -2400],
-    cup:    [.42, 0, 420, .002, .03, .14, 0, 1, 0, 0, 210, .05],
     under:  [.32, 0, 523, .01, .3, .32, 1, 1, 0, 0, 262, .1, 0, 0, 0, 0, .07],
     par:    [.32, 0, 392, .01, .16, .26, 1, 1, 0, 0, 131, .1],
     over:   [.3, 0, 330, .01, .14, .26, 1, 1, 0, 0, -50, .12],
+  };
+
+  // Recorded sounds: how loud to play each take. The first take of putt, say, is
+  // sounds/putt-1.mp3. With several, a random one plays each time.
+  const CLIPS = {
+    putt:   [1.09, 1.09, 1.44],
+    bounce: [1.22, 1.66, 1.47],
+    wall:   [0.99, 0.82, 1.1],
+    burn:   [1.12],
+    cup:    [1.28],
   };
 
   // The least time between two of the same sound, in ms, where one could
@@ -33,6 +39,21 @@ const Sound = (() => {
 
   let ctx = null, out = null, waking = false;
   const made = {}, last = {};
+
+  /* Load the recordings straight away, so the first one is ready in time. A page
+     opened as a file may not fetch them; play() then uses an audio element. */
+  const path = (name, i) => `sounds/${name}-${i + 1}.mp3`;
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (Offline && location.protocol !== 'file:') {
+    const decoder = new Offline(1, 1, 44100);
+    for (const name in CLIPS) CLIPS[name].forEach((_, i) => {
+      fetch(path(name, i))
+        .then(res => { if (!res.ok) throw new Error(res.status); return res.arrayBuffer(); })
+        .then(data => new Promise((ok, no) => decoder.decodeAudioData(data, ok, no)))
+        .then(buffer => { made[path(name, i)] = buffer; })
+        .catch(() => { /* this one stays silent */ });
+    });
+  }
 
   /* Browsers keep a page silent until the player does something, and phones
      may silence it again after a call or an app switch, so every press checks.
@@ -56,6 +77,14 @@ const Sound = (() => {
   }
   for (const type of ['keydown', 'pointerup', 'click']) addEventListener(type, wake, true);
 
+  function playFile(src, rate, gain) {
+    const clip = new Audio(src);
+    clip.preservesPitch = false;
+    clip.playbackRate = rate;
+    clip.volume = Math.min(1, LEVEL * gain);
+    clip.play().catch(() => { /* carry on without it */ });
+  }
+
   // rate shifts the pitch, gain the loudness; 1 is the sound as written.
   function play(name, rate = 1, gain = 1) {
     // A sound started while paused waits, and would go off late with the rest.
@@ -63,13 +92,20 @@ const Sound = (() => {
     const now = performance.now();
     if (now - (last[name] ?? -1e9) < (GAPS[name] || 0)) return;
     last[name] = now;
-    if (!made[name]) {
+    let key = name;
+    if (CLIPS[name]) {
+      const take = Math.floor(Math.random() * CLIPS[name].length);
+      key = path(name, take);
+      gain *= CLIPS[name][take];
+      if (location.protocol === 'file:') { playFile(key, rate, gain); return; }
+      if (!made[key]) return;              // not loaded yet
+    } else if (!made[name]) {
       const samples = zzfxSamples(...SOUNDS[name]);
       made[name] = ctx.createBuffer(1, samples.length, 44100);
       made[name].getChannelData(0).set(samples);
     }
     const src = ctx.createBufferSource(), vol = ctx.createGain();
-    src.buffer = made[name];
+    src.buffer = made[key];
     src.playbackRate.value = rate;
     vol.gain.value = gain;
     src.connect(vol);
