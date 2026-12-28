@@ -1,11 +1,12 @@
 /* Castle Defense's sound effects.
 
-   Each row in SOUNDS is a list of numbers for zzfxSamples (zzfx.js), in its
-   order: volume, randomness, frequency, attack, sustain, release, shape, shape
-   curve, slide, delta slide, pitch jump, jump time, repeat, noise, modulation,
-   bit crush, delay, sustain volume, decay, tremolo, filter. Randomness stays 0
-   because each sound is made once and kept; the game varies the pitch when it
-   plays one instead. */
+   Most are short recordings, listed in CLIPS and kept in sounds/. The rest are
+   made by code: each row in SOUNDS is a list of numbers for zzfxSamples
+   (zzfx.js), in its order: volume, randomness, frequency, attack, sustain,
+   release, shape, shape curve, slide, delta slide, pitch jump, jump time, repeat,
+   noise, modulation, bit crush, delay, sustain volume, decay, tremolo, filter.
+   Randomness stays 0 because each sound is made once and kept; the game varies
+   the pitch when it plays one instead. */
 
 'use strict';
 
@@ -14,22 +15,27 @@ const Sound = (() => {
   const LEVEL = 0.25;
 
   const SOUNDS = {
-    archer:  [.13, 0, 900, .001, .01, .05, 1, 1, -9],
-    cannon:  [.55, 0, 95, .002, .04, .3, 3, .8, -.12, 0, 0, 0, .05, 0, 0, 0, .06, .8, .03, .5, -500],
-    mage:    [.24, 0, 760, .005, .05, .2, 0, 1, -3, 0, 0, 0, 0, 0, 24],
-    blast:   [.8, 0, 900, .002, .03, .3, 2, 2, -2.4, 0, 0, 0, .06, 2.5, 0, .25, 0, .5, .05, .5],
-    kill:    [.24, 0, 300, .001, .02, .1, 2, 1.4, -2, 0, 0, 0, 0, .1],
-    boss:    [.45, 0, 420, .005, .5, .5, 2, 1.6, -1.5, 0, -20, .1, .16, 1.2, 0, .2, 0, .8, .1, .5],
-    leak:    [.42, 0, 220, .005, .1, .22, 2, 1, -.5, 0, -50, .09],
-    coin:    [.12, 0, 988, .001, .05, .14, 0, 1, 0, 0, 330, .05],
-    build:   [.5, 0, 900, .001, .24, .08, 1, 1.6, -16, 0, 0, 0, .1, .05, 0, 0, 0, 1, 0, .75],
-    upgrade: [.28, 0, 440, .005, .1, .2, 1, 1, 0, 0, 220, .08],
-    deny:    [.24, 0, 140, .002, .06, .06, 5, 1],
     wave:    [.3, 0, 196, .03, .3, .25, 2, 1, 0, 0, 98, .16, 0, 0, 0, 0, 0, 1, 0, 0, -1400],
     bosswave: [.42, 0, 98, .04, .5, .4, 2, 1, 0, 0, -16, .28, 0, 0, 0, 0, .06, 1, 0, 0, -1200],
     clear:   [.28, 0, 392, .01, .2, .25, 1, 1, 0, 0, 196, .1],
-    win:     [.3, 0, 262, .01, .55, .4, 2, 1, 0, 0, 65, .07, .14, 0, 0, 0, 0, 1, 0, 0, -2200],
     lose:    [.32, 0, 262, .01, .5, .5, 5, 1, 0, 0, -45, .2, 0, 0, 0, 0, .08],
+  };
+
+  // Recorded sounds: how loud to play each take. The first take of archer, say, is
+  // sounds/archer-1.mp3. With several, a random one plays each time.
+  const CLIPS = {
+    archer:  [0.52, 0.5],
+    cannon:  [0.96, 1.72],
+    mage:    [0.63, 0.65],
+    blast:   [0.96, 0.96],
+    kill:    [0.72],
+    boss:    [1.6],
+    leak:    [1.13],
+    coin:    [0.46, 0.5],
+    build:   [1.12],
+    upgrade: [0.88],
+    deny:    [0.8],
+    win:     [1.12],
   };
 
   // The least time between two of the same sound, in ms, where one could
@@ -41,6 +47,21 @@ const Sound = (() => {
 
   let ctx = null, out = null, waking = false;
   const made = {}, last = {};
+
+  /* Load the recordings straight away, so the first one is ready in time. A page
+     opened as a file may not fetch them; play() then uses an audio element. */
+  const path = (name, i) => `sounds/${name}-${i + 1}.mp3`;
+  const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (Offline && location.protocol !== 'file:') {
+    const decoder = new Offline(1, 1, 44100);
+    for (const name in CLIPS) CLIPS[name].forEach((_, i) => {
+      fetch(path(name, i))
+        .then(res => { if (!res.ok) throw new Error(res.status); return res.arrayBuffer(); })
+        .then(data => new Promise((ok, no) => decoder.decodeAudioData(data, ok, no)))
+        .then(buffer => { made[path(name, i)] = buffer; })
+        .catch(() => { /* this one stays silent */ });
+    });
+  }
 
   /* Browsers keep a page silent until the player does something, and phones
      may silence it again after a call or an app switch, so every press checks.
@@ -64,6 +85,14 @@ const Sound = (() => {
   }
   for (const type of ['keydown', 'pointerup', 'click']) addEventListener(type, wake, true);
 
+  function playFile(src, rate, gain) {
+    const clip = new Audio(src);
+    clip.preservesPitch = false;
+    clip.playbackRate = rate;
+    clip.volume = Math.min(1, LEVEL * gain);
+    clip.play().catch(() => { /* carry on without it */ });
+  }
+
   // rate shifts the pitch, gain the loudness; 1 is the sound as written.
   function play(name, rate = 1, gain = 1) {
     // A sound started while paused waits, and would go off late with the rest.
@@ -71,13 +100,20 @@ const Sound = (() => {
     const now = performance.now();
     if (now - (last[name] ?? -1e9) < (GAPS[name] || 0)) return;
     last[name] = now;
-    if (!made[name]) {
+    let key = name;
+    if (CLIPS[name]) {
+      const take = Math.floor(Math.random() * CLIPS[name].length);
+      key = path(name, take);
+      gain *= CLIPS[name][take];
+      if (location.protocol === 'file:') { playFile(key, rate, gain); return; }
+      if (!made[key]) return;              // not loaded yet
+    } else if (!made[name]) {
       const samples = zzfxSamples(...SOUNDS[name]);
       made[name] = ctx.createBuffer(1, samples.length, 44100);
       made[name].getChannelData(0).set(samples);
     }
     const src = ctx.createBufferSource(), vol = ctx.createGain();
-    src.buffer = made[name];
+    src.buffer = made[key];
     src.playbackRate.value = rate;
     vol.gain.value = gain;
     src.connect(vol);
