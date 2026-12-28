@@ -117,6 +117,8 @@
   .back:hover, .back:focus-visible{color:var(--accent); border-color:var(--accent); outline:none}
   /* On narrow screens the centred title would run under the link, so drop the page below it. */
   @media (max-width:520px){ body{padding-top:56px} }
+  /* All three buttons stay on one row on the narrowest phones. */
+  @media (max-width:400px){ #bar{gap:6px} #bar button{padding:10px 9px; white-space:nowrap} }
   /* A phone on its side. Stacked, the title, scores and hole row eat most of
      the height and leave a board ~260px wide. Instead the board takes the full
      height on the left, and everything else stacks in a column to its right,
@@ -159,12 +161,13 @@
     }
     #holepick:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
   }
-  /* The shortest phones (iPhone SE on its side): lose the title and keep the two
-     buttons on one row, so the hint still fits under them. */
+  /* The shortest phones (iPhone SE on its side): lose the title and tighten the
+     buttons and the hint, so the hint still fits under them. */
   @media (orientation:landscape) and (max-height:340px){
     h1{display:none}
-    #bar{flex-wrap:nowrap}
-    #bar button{padding:5px 8px; font-size:11px; white-space:nowrap}
+    #bar{gap:4px 6px}
+    #bar button{padding:3px 8px; font-size:11px; white-space:nowrap}
+    #hint{line-height:1.25}
     body{row-gap:4px}
     .chip{padding:2px 6px}
   }
@@ -198,6 +201,7 @@
   <div id="bar">
     <button class="ghost" id="btn-retry">Replay hole</button>
     <button class="ghost" id="btn-reset">New game</button>
+    <button class="ghost" id="btn-sound">Sound on</button>
   </div>
   <div id="hint">Drag back from the ball and release to putt. Planets pull — use them.</div>
 
@@ -212,6 +216,8 @@
     </div>
   </div>
 
+<script src="zzfx.js"></script>
+<script src="sound.js"></script>
 <script>
 (() => {
 "use strict";
@@ -534,7 +540,9 @@ function syncSelector(){
   holePick.value = holeIdx;
 }
 
+let tuneTimer = 0;                     // the score tune, waiting for the cup sound to finish
 function loadHole(i){
+  clearTimeout(tuneTimer);
   holeIdx = i;
   if(i > reached){ reached = i; saveProgress(); }
   const h = HOLES[i];
@@ -615,6 +623,7 @@ function onUp(e){
   ball.vy = Math.sin(ang)*v;
   strokes++;
   restPos = {x:ball.x, y:ball.y};
+  Sound.play('putt', 0.8 + 0.5*d/MAX_PULL, 0.4 + 0.6*d/MAX_PULL);
   syncHUD();
   e.preventDefault();
 }
@@ -640,6 +649,11 @@ document.getElementById('ov-btn').onclick = () => {
   if(holeIdx < HOLES.length-1) loadHole(holeIdx+1);
   else newGame();
 };
+
+const soundBtn = document.getElementById('btn-sound');
+const syncSound = () => { soundBtn.textContent = Sound.on ? 'Sound on' : 'Sound off'; };
+soundBtn.onclick = () => { Sound.toggle(); syncSound(); };
+syncSound();
 
 function showOverlay(title, text, btn){
   document.getElementById('ov-title').textContent = title;
@@ -727,6 +741,12 @@ function cupPull(s, h){
   return false;
 }
 
+// A knock as hard as the hit: silent for the last tiny bounces before the ball rests.
+const KNOCK_MIN = 35;                  // px/s of change below which a bounce makes no sound
+function knock(name, dv){
+  if(dv > KNOCK_MIN) Sound.play(name, Sound.vary(), Math.min(1, 0.15 + dv/600));
+}
+
 function stepBall(dt){
   // substeps for stability
   const N = 6, h = dt/N;
@@ -748,14 +768,22 @@ function stepBall(dt){
     }
 
     stepFree(ball, h);
-    if(collideBodies(ball) === 'sun'){ killBall(); return; }
+    // The aim preview shares the collision code, so the sounds are made here, from
+    // how much each collision changed the ball's velocity.
+    let vx = ball.vx, vy = ball.vy;
+    const hit = collideBodies(ball);
+    if(hit === 'sun'){ killBall(); return; }
+    if(hit) knock('bounce', Math.hypot(ball.vx-vx, ball.vy-vy));
+    vx = ball.vx; vy = ball.vy;
     collideWalls(ball);
+    knock('wall', Math.hypot(ball.vx-vx, ball.vy-vy));
     // cup: pull nearby balls in; grab the ones that arrive on-target and not too fast
     if(cupPull(ball, h)) ball.captured = true;              // it's going in
   }
 }
 
 function killBall(){
+  Sound.play('burn');
   ball.x = restPos.x; ball.y = restPos.y;
   ball.vx = 0; ball.vy = 0; ball.captured = false;
   flashHint("Burned up! Back to your last spot.");
@@ -780,6 +808,9 @@ function sink(){
              diff===0?'Par':diff===1?'Bogey':diff===2?'Double bogey':(diff)+' over';
   if(strokes===1) name = 'HOLE IN ONE!';
   if(strokes===1 || diff<0) burst();
+  Sound.play('cup');
+  clearTimeout(tuneTimer);
+  tuneTimer = setTimeout(() => Sound.play(strokes===1 || diff<0 ? 'under' : diff===0 ? 'par' : 'over'), 220);
   const last = holeIdx === HOLES.length-1;
   const tot = toPar();
   const totTxt = tot===0?'even': tot>0?tot+' over par':(-tot)+' under par';
