@@ -45,6 +45,13 @@ Prefer `s-and-a-games-node` when you are not on the usual Windows machine.
   deployment takes the branch-and-PR route however small the diff looks. If you
   are unsure which side of the line a change falls on, ask me rather than
   deciding for yourself. With nobody there to answer, open the PR.
+- If the task you just completed is listed in [TODOS.md](TODOS.md), delete its
+  line in the same pull request. If only part of it is done, reword the line to
+  what is left. If that empties a section, put `- Nothing yet.` back.
+- Every time you finish a task, update the **S-&-A status** artifact, whether or
+  not anything was merged. Do it last, so it shows the final branches and pull
+  requests. Step 7 of
+  [the `finished` skill](.claude/skills/finished/SKILL.md) has the procedure.
 - After pushing to a pull request, fetch the new Vercel preview URL for that
   commit and give it in the reply. The project is `s-and-a-gam` in the `aaas5`
   team; match the deployment by commit SHA rather than taking the newest one —
