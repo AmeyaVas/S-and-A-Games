@@ -782,9 +782,6 @@ select:disabled { opacity: 0.4; }
   .codex { display: block; overflow-x: auto; }
 }
 
-/* The note is struck through while the sound is off. */
-#btnSound[aria-pressed="false"] { color: var(--dim); text-decoration: line-through; }
-
 /* ---------- how to play ---------- */
 
 .guide-lead {

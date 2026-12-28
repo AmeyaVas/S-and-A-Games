@@ -134,27 +134,12 @@ rather than a hard ceiling — a rich empire can carry an oversized army — but
 into the red and your cheapest troops desert until the books balance. Wanting a
 bigger army is a reason to take more ground.
 
-## Sound
-
-Every effect is generated in the browser when it is first needed, so there are
-no audio files. The generator, [`zzfx.js`](zzfx.js), is a trimmed copy of
-[ZzFX](https://github.com/KilledByAPixel/ZzFX) by Frank Force (MIT licence, kept
-at the top of the file), and each effect is one row of numbers in `SOUNDS` in
-[`sound.js`](sound.js). To hear or change one, paste it into the
-[ZzFX designer](https://killedbyapixel.github.io/ZzFX/) as `zzfx(...[the numbers])`.
-
-The **♪** button, under the zoom buttons on the map, turns it off. The choice is saved in the browser. Browsers keep a
-page silent until you press a key or tap, so there is no sound before your first
-input.
-
 ## Layout
 
 ```
 pentakeover/
 ├─ index.html   markup
 ├─ style.css    styling
-├─ zzfx.js      the ZzFX retro sound generator
-├─ sound.js     the sound effects
 ├─ units.js     unit stats, terrain, combat maths
 ├─ map.js       Voronoi map generation
 ├─ game.js      state, turn structure, legal orders

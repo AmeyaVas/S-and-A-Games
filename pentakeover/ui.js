@@ -12,7 +12,6 @@
   let aiTimer = null;
   let logDrawn = 0;
   let overShown = false;
-  let outcomeTimer = null;         // the tune that follows a battle
   let aiSteps = 0;
   let expandGlow = new Set();      // Free Holds the selected station could buy
 
@@ -153,7 +152,6 @@
 
   function newGame(opts) {
     stopAI();
-    clearTimeout(outcomeTimer);
     game = createGame(opts);
     sel = { region: null, units: new Set(), mode: null, targets: new Set(), tone: 'move' };
     hover = null;
@@ -434,8 +432,6 @@
 
   function showGameOver() {
     const w = game.winner;
-    clearTimeout(outcomeTimer);
-    Sound.play(w.faction !== null && !game.factions[w.faction].isAI ? 'win' : 'lose');
     const name = w.faction === null ? 'Nobody' : game.factions[w.faction].label;
     const color = w.faction === null ? '#888' : game.factions[w.faction].color;
     openOverlay(`
@@ -450,30 +446,7 @@
 
   /* ---------- panels ---------- */
 
-  /* Plays whatever the rules last did. Your own orders are at full volume and
-   * the computer's are quieter, except when they are aimed at you. */
-  function playCue() {
-    const cue = game.cue;
-    game.cue = null;
-    if (!cue || game.winner !== null) return;   // the result screen has its own tune
-    const isHuman = fid => fid !== null && !game.factions[fid].isAI;
-    if (cue.name === 'turn') { if (isHuman(cue.by)) Sound.play('turn'); return; }
-
-    const gain = isHuman(cue.by) || isHuman(cue.to) ? 1 : 0.4;
-    if (cue.name !== 'captured' && cue.name !== 'repulsed') {
-      Sound.play(cue.name, Sound.vary(), gain);
-      return;
-    }
-    Sound.play('battle', Sound.vary(), gain);
-    // Then who came off better, from the human side of the fight.
-    if (gain < 1) return;
-    const good = (cue.name === 'captured') === isHuman(cue.by);
-    clearTimeout(outcomeTimer);
-    outcomeTimer = setTimeout(() => Sound.play(good ? 'taken' : 'repulsed'), 320);
-  }
-
   function syncAll() {
-    playCue();
     syncTop();
     syncRegion();
     syncLog();
@@ -574,7 +547,6 @@
       if (mine) {
         row.addEventListener('click', () => {
           if (sel.units.has(u.id)) sel.units.delete(u.id); else sel.units.add(u.id);
-          Sound.play('tick', sel.units.has(u.id) ? 1.3 : 1);
           afterSelectionChange();
         });
       }
@@ -922,7 +894,6 @@
     if (human() && sel.mode && sel.targets.has(r.id)) { issueOrder(r.id); return; }
 
     sel.region = r.id;
-    Sound.play('tick');
     clearOrders();
     // Nothing is picked up until you choose it: tick units in the garrison
     // list, or press All. Sending the whole stack by default emptied regions
@@ -1259,11 +1230,6 @@
     admin.info.textContent = lines.join('\n');
   }
 
-  function syncSound() {
-    $('btnSound').setAttribute('aria-pressed', Sound.on);
-    $('btnSound').title = Sound.on ? 'Sound on' : 'Sound off';
-  }
-
   /* ---------- boot ---------- */
 
   function frame() {
@@ -1303,8 +1269,6 @@
     $('mapHandle').addEventListener('keydown', resizeByKey);
     $('btnEnd').addEventListener('click', endHumanTurn);
     $('btnCodex').addEventListener('click', showCodex);
-    $('btnSound').addEventListener('click', () => { Sound.toggle(); syncSound(); });
-    syncSound();
     $('btnNew').addEventListener('click', () => { stopAI(); showSetup(); });
     $('btnMove').addEventListener('click', () => { setMode('move'); syncRegion(); });
     $('btnBombard').addEventListener('click', () => { setMode('bombard'); syncRegion(); });
