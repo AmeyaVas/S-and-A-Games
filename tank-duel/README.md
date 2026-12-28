@@ -101,13 +101,21 @@ and on a focused checkbox it would silently flip the wind off instead.
 
 ## Sound
 
-Every effect is generated in the browser when it is first needed, so there are
-no audio files. The generator is a trimmed copy of
-[ZzFX](https://github.com/KilledByAPixel/ZzFX) by Frank Force (MIT licence,
-kept at the top of [`zzfx.js`](zzfx.js)), and each effect is one row of numbers
-in `SOUNDS` near the top of `game.js`. To hear or change
-one, paste it into the [ZzFX designer](https://killedbyapixel.github.io/ZzFX/)
-as `zzfx(...[the numbers])`.
+Aiming, firing, explosions and direct hits are short recordings in
+[`sounds/`](sounds/), with their volumes in `CLIPS` near the top of
+[`game.js`](game.js). To change one, replace its MP3 with another of the same name.
+They come from the
+[game-sound-effects](https://www.npmjs.com/package/game-sound-effects) collection,
+which lists its sounds as CC0 (free to use, no credit needed). They are by
+[Kenney](https://kenney.nl) and authors on [OpenGameArt](https://opengameart.org)
+and [Freesound](https://freesound.org), trimmed and in places combined here.
+
+The winning and losing tunes are generated in the browser by
+[`zzfx.js`](zzfx.js), a trimmed copy of
+[ZzFX](https://github.com/KilledByAPixel/ZzFX) by Frank Force (MIT licence, kept
+at the top of the file). Each is one row of numbers in `SOUNDS` in `game.js`. To
+hear or change one, paste it into the
+[ZzFX designer](https://killedbyapixel.github.io/ZzFX/) as `zzfx(...[the numbers])`.
 
 Browsers keep a page silent until you press a key or tap, so there is no sound
 before your first input.
@@ -123,4 +131,5 @@ Each frame is stepped four times for collision, so a fast shell cannot tunnel th
 - [`index.html`](index.html) — page structure, health tracks and the dash
 - [`style.css`](style.css) — layout and the painted-steel theme
 - [`game.js`](game.js) — terrain, ballistics, turns, damage, sound effects and rendering
-- [`zzfx.js`](zzfx.js) — the ZzFX retro sound generator
+- [`zzfx.js`](zzfx.js) — the ZzFX sound generator, for the two tunes
+- [`sounds/`](sounds/) — the recorded effects
